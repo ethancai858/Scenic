@@ -15,7 +15,16 @@ EXAMPLES = os.path.join(os.path.dirname(__file__), "..", "..", "..", "examples")
 
 def simulate(code, maxSteps):
     scenario = scenic.scenarioFromString(textwrap.dedent(code), params={"render": False})
-    scene, _ = scenario.generate(maxIterations=1)
+    return run(scenario, maxSteps)
+
+
+def simulateExample(name, maxSteps):
+    path = os.path.join(EXAMPLES, "robosuite", name)
+    return run(scenic.scenarioFromFile(path, params={"render": False}), maxSteps)
+
+
+def run(scenario, maxSteps):
+    scene, _ = scenario.generate(maxIterations=100)
     simulator = scenario.getSimulator()
     try:
         return simulator.simulate(scene, maxSteps=maxSteps)
@@ -57,7 +66,7 @@ def test_cube_starts_at_scenic_pose_and_rests_on_table():
     assert records["yaw"] == pytest.approx(math.radians(30), abs=1e-3)
 
 
-def test_lift_example_matches_robosuite_lift():
+def test_lift_example_matches_robosuite_lift(monkeypatch):
     import robosuite
 
     lift = robosuite.make(
@@ -72,21 +81,24 @@ def test_lift_example_matches_robosuite_lift():
     ].copy()
     lift.close()
 
-    scenario = scenic.scenarioFromFile(
-        os.path.join(EXAMPLES, "robosuite", "lift.scenic"), params={"render": False}
-    )
-    scene, _ = scenario.generate(maxIterations=1)
-    simulator = scenario.getSimulator()
-    try:
-        simulator.simulate(scene, maxSteps=1)
-        env = simulator.env
-        base = env.sim.data.body_xpos[
-            env.sim.model.body_name2id(env.robots[0].robot_model.root_body)
-        ]
-        assert base == pytest.approx(liftBase)
-        assert env.model.mujoco_arena.table_offset == pytest.approx((0, 0, 0.8))
-    finally:
-        simulator.destroy()
+    # Keep the env open after the run so the test can inspect it.
+    monkeypatch.setattr(RobosuiteSimulation, "destroy", lambda self: None)
+    env = simulateExample("lift.scenic", maxSteps=1).env
+    base = env.sim.data.body_xpos[
+        env.sim.model.body_name2id(env.robots[0].robot_model.root_body)
+    ]
+    assert base == pytest.approx(liftBase)
+    assert env.model.mujoco_arena.table_offset == pytest.approx((0, 0, 0.8))
+    env.close()
+
+
+def test_stack_example_cubes_settle_on_table_unstacked():
+    simulation = simulateExample("stack.scenic", maxSteps=30)
+    _, _, cubeA, cubeB = simulation.result.trajectory[-1]
+    # The table top is at z = 0.8; cubeA is 4 cm tall and cubeB 5 cm.
+    assert cubeA.z == pytest.approx(0.82, abs=1e-3)
+    assert cubeB.z == pytest.approx(0.825, abs=1e-3)
+    assert simulation.result.records["reward"][-1][1] == 0
 
 
 @pytest.mark.parametrize(
@@ -145,41 +157,3 @@ def test_gripper_command_lasts_one_step():
     # command moves the Panda gripper by its speed, 0.2.
     robot = simulation.env.robots[0]
     assert robot.gripper["right"].current_action == pytest.approx([-0.2, 0.2])
-
-
-def test_stock_task_places_its_objects_where_scenic_says():
-    simulation = simulate(
-        """
-        param env_name = "Stack"
-        model scenic.simulators.robosuite.model
-        new Table
-        new Robot at (-0.56, 0, 0), facing -90 deg
-        cubeA = new Cube with robosuiteName "cubeA", at (0.1, 0, 0.83)
-        cubeB = new Cube with robosuiteName "cubeB", at (-0.1, 0, 0.83)
-        record initial cubeA.position as a
-        record initial cubeB.position as b
-        """,
-        maxSteps=1,
-    )
-    assert type(simulation.env).__name__ == "Stack"
-    assert tuple(simulation.result.records["a"]) == pytest.approx((0.1, 0, 0.83))
-    assert tuple(simulation.result.records["b"]) == pytest.approx((-0.1, 0, 0.83))
-
-
-@pytest.mark.parametrize("shaping, positive", [(True, True), (False, False)])
-def test_stock_task_reward_is_dense_only_with_shaping(shaping, positive):
-    simulation = simulate(
-        f"""
-        param env_name = "Lift"
-        param reward_shaping = {shaping}
-        model scenic.simulators.robosuite.model
-        new Table
-        new Robot at (-0.56, 0, 0), facing -90 deg
-        new Cube with robosuiteName "cube", at (0, 0, 0.83)
-        record final simulation().reward as reward
-        """,
-        maxSteps=2,
-    )
-    # Lift's dense reward includes a reaching term that is positive at any
-    # finite gripper-cube distance; its sparse reward is 0 until the lift.
-    assert (simulation.result.records["reward"] > 0) == positive

@@ -1,17 +1,11 @@
 """Scenic world model for robosuite.
 
-By default the simulator builds its robosuite env from the scene: exactly one
-`Table`, one or more `Robot` objects, and `Cube` boxes. Defaults match
-robosuite's Lift task; see examples/robosuite/lift.scenic.
+A scene needs exactly one `Table`, one or more `Robot` objects, and any
+number of `Cube` boxes; the simulator builds a robosuite env from it for each
+simulation. Defaults match robosuite's Lift task.
 
-Set ``param env_name`` (e.g. ``"Stack"``) to run a robosuite task unchanged
-instead: give each `Cube` the ``robosuiteName`` of the task object it stands
-for (e.g. ``"cubeA"``), and put the Robot and Table where the task does.
-
-Rewards: ``record simulation().reward as reward`` records the robosuite task's
-reward each step (dense if ``param reward_shaping`` is true; 0 when the env is
-built from the scene). To define a task's reward in Scenic, record an
-expression over the objects instead, e.g.
+Robosuite's tasks are rebuilt as Scenic scenarios in examples/robosuite/
+(lift.scenic, stack.scenic), each recording its task's reward, e.g.
 ``record (1 if cube.position.z > 0.84 else 0) as reward``.
 """
 
@@ -33,26 +27,16 @@ except ModuleNotFoundError:
                            'from this scenario')
 
 param render = True
-param env_name = None
-param reward_shaping = False
-simulator RobosuiteSimulator(
-    render=globalParameters.render,
-    env_name=globalParameters.env_name,
-    reward_shaping=globalParameters.reward_shaping,
-)
+simulator RobosuiteSimulator(render=globalParameters.render)
 
 class RobosuiteObject:
     """Abstract class for robosuite objects.
 
-    ``robosuiteName`` is the name robosuite knows the object by: the robot
-    type for a Robot, or the task object's name when ``env_name`` is set.
-
     Properties:
         robosuiteObject (dynamic): Set during simulations to the robosuite
-            ``Robot`` for a Robot, or the ``MujocoObject`` for any other object
+            ``Robot`` for a Robot, or the ``BoxObject`` for a Cube
             (None for the Table).
     """
-    robosuiteName: None
     robosuiteObject: None
     isRobot: False
     isTable: False
@@ -63,6 +47,7 @@ class Robot(RobosuiteObject):
     Its position is where robosuite places the robot's base (on the floor for
     the default mount), and it faces along its yaw like any Scenic object.
     Only the base yaw is used; robot bases cannot be pitched or rolled.
+    ``robosuiteName`` is the robosuite robot type, e.g. ``"Sawyer"``.
     """
     robosuiteName: "Panda"
     gripper: "default"
