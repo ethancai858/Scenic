@@ -10,10 +10,10 @@ ego = new Robot at (-0.16 - table.width / 2, 0, 0), facing -90 deg
 
 # Stack's cubes: red cubeA (4 cm) goes on green cubeB (5 cm). Each is centered
 # within 8 cm of the table center, 1 cm above the table top, any yaw.
-cubeA = new Cube at (Range(-0.08, 0.08), Range(-0.08, 0.08), tableTop + 0.01 + 0.02),
+cubeA = new Box at (Range(-0.08, 0.08), Range(-0.08, 0.08), tableTop + 0.01 + 0.02),
     facing Range(0, 360) deg
-cubeB = new Cube with width 0.05, with length 0.05, with height 0.05,
-    with rgba (0, 1, 0, 1),
+cubeB = new Box with width 0.05, with length 0.05, with height 0.05,
+    with color (0, 1, 0),
     at (Range(-0.08, 0.08), Range(-0.08, 0.08), tableTop + 0.01 + 0.025),
     facing Range(0, 360) deg
 

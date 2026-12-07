@@ -5,9 +5,14 @@ metres. Table heights differ between robosuite envs (and some have no table),
 so the floor is the only origin that means the same thing in every env.
 """
 
+import copy
+import itertools
 import math
 
+import mujoco
 import numpy as np
+from robosuite.models.arenas import EmptyArena
+from robosuite.models.tasks import ManipulationTask
 
 from scenic.core.vectors import Orientation, Vector
 
@@ -34,3 +39,46 @@ def robosuiteToScenicOrientation(quat: np.ndarray) -> Orientation:
 def scenicToRobosuiteRobotYaw(yaw: float) -> float:
     """Robosuite robots face their local +x; Scenic objects face their local +y."""
     return yaw + math.pi / 2
+
+
+def collisionBox(mujocoObject) -> tuple[np.ndarray, np.ndarray]:
+    """The (size, center) of a robosuite object's collision geoms' bounding box,
+    in the frame of its root body.
+
+    Scenic's box for an object is this box; robosuite places the root body,
+    so the center is the offset between the two.
+    """
+    # Compile a copy alone in an empty world, so the object itself stays unused.
+    mujocoObject = copy.deepcopy(mujocoObject)
+    task = ManipulationTask(
+        mujoco_arena=EmptyArena(), mujoco_robots=[], mujoco_objects=[mujocoObject]
+    )
+    model = task.get_model(mode="mujoco")
+    data = mujoco.MjData(model)
+    mujoco.mj_forward(model, data)
+
+    root = model.body(mujocoObject.root_body).id
+    points = []
+    for geom in range(model.ngeom):
+        body = model.geom_bodyid[geom]
+        while body not in (0, root):
+            body = model.body_parentid[body]
+        if body != root or not (model.geom_contype[geom] or model.geom_conaffinity[geom]):
+            continue  # another object's geom, or a visual-only geom
+        rotation = data.geom_xmat[geom].reshape(3, 3)
+        if model.geom_type[geom] == mujoco.mjtGeom.mjGEOM_MESH:
+            # A mesh's own box is in its inertial frame, so use its vertices.
+            mesh = model.geom_dataid[geom]
+            start = model.mesh_vertadr[mesh]
+            local = model.mesh_vert[start : start + model.mesh_vertnum[mesh]]
+        else:
+            center, half = model.geom_aabb[geom][:3], model.geom_aabb[geom][3:]
+            local = [
+                center + np.array(signs) * half
+                for signs in itertools.product((-1, 1), repeat=3)
+            ]
+        points.extend(data.geom_xpos[geom] + np.asarray(local) @ rotation.T)
+
+    points = np.array(points) - data.xpos[root]
+    low, high = points.min(axis=0), points.max(axis=0)
+    return high - low, (high + low) / 2

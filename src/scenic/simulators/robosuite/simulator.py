@@ -2,8 +2,8 @@
 
 Each simulation builds a new robosuite env from its scene (`ScenicRobosuiteEnv`):
 the Table becomes the arena, Robots are placed where Scenic puts them, and
-every other object becomes a free box. Every robot arm uses robosuite's
-OSC_POSE controller. A scenario defines its task's reward in Scenic, e.g.
+every other object is a FreeObject that builds its own robosuite object.
+Every robot arm uses robosuite's OSC_POSE controller. A scenario defines its task's reward in Scenic, e.g.
 ``record (cube.position.z > 0.84) as reward``; see examples/robosuite/.
 
 The interface assumes a valid scene rather than checking it: at least one
@@ -21,11 +21,12 @@ from robosuite.controllers import (
 )
 from robosuite.environments.manipulation.manipulation_env import ManipulationEnv
 from robosuite.models.arenas import TableArena
-from robosuite.models.objects import BoxObject
 from robosuite.models.tasks import ManipulationTask
 
 from scenic.core.simulators import Simulation, Simulator
+from scenic.core.vectors import Vector
 from scenic.simulators.robosuite.utils import (
+    collisionBox,
     robosuiteToScenicOrientation,
     robosuiteToScenicPosition,
     scenicToRobosuitePosition,
@@ -86,20 +87,21 @@ class ScenicRobosuiteEnv(ManipulationEnv):
             ),
         )
 
-        self.boxes = {
-            obj: BoxObject(
-                name=f"box{i}",
-                size=[obj.width / 2, obj.length / 2, obj.height / 2],
-                rgba=obj.rgba,
-            )
+        self.freeObjects = {
+            obj: obj.robosuiteModel(f"object{i}")
             for i, obj in enumerate(self.scene.objects)
             if _isLoose(obj)
+        }
+        # Scenic positions an object's box center; robosuite, its root body.
+        self.boxCenters = {
+            obj: Vector(*collisionBox(model)[1])
+            for obj, model in self.freeObjects.items()
         }
 
         self.model = ManipulationTask(
             mujoco_arena=arena,
             mujoco_robots=[robot.robot_model for robot in self.robots],
-            mujoco_objects=list(self.boxes.values()),
+            mujoco_objects=list(self.freeObjects.values()),
         )
 
     def reward(self, action=None) -> float:
@@ -163,15 +165,16 @@ class RobosuiteSimulation(Simulation):
         if obj.isTable:
             return
 
-        box = self.env.boxes[obj]
-        obj.robosuiteObject = box
+        model = self.env.freeObjects[obj]
+        obj.robosuiteObject = model
+        center = self.env.boxCenters[obj].rotatedBy(obj.orientation)
         qpos = np.concatenate(
             [
-                scenicToRobosuitePosition(obj.position),
+                scenicToRobosuitePosition(obj.position - center),
                 scenicToRobosuiteQuaternion(obj.orientation),
             ]
         )
-        self.env.sim.data.set_joint_qpos(box.joints[0], qpos)
+        self.env.sim.data.set_joint_qpos(model.joints[0], qpos)
         self.env.sim.forward()
 
     def step(self) -> None:
@@ -195,10 +198,14 @@ class RobosuiteSimulation(Simulation):
         body = obj.robosuiteObject.root_body
         orientation = robosuiteToScenicOrientation(data.get_body_xquat(body))
         yaw, pitch, roll = obj.parentOrientation.localAnglesFor(orientation)
-        velocity = robosuiteToScenicPosition(data.get_body_xvelp(body))
-        angularVelocity = robosuiteToScenicPosition(data.get_body_xvelr(body))
+        center = self.env.boxCenters[obj].rotatedBy(orientation)
+        angularVelocity = data.get_body_xvelr(body)
+        velocity = robosuiteToScenicPosition(
+            data.get_body_xvelp(body) + np.cross(angularVelocity, center)
+        )
+        angularVelocity = robosuiteToScenicPosition(angularVelocity)
         return dict(
-            position=robosuiteToScenicPosition(data.get_body_xpos(body)),
+            position=robosuiteToScenicPosition(data.get_body_xpos(body)) + center,
             velocity=velocity,
             speed=velocity.norm(),
             angularVelocity=angularVelocity,

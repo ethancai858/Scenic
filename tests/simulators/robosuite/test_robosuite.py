@@ -9,6 +9,7 @@ pytest.importorskip("robosuite")
 
 import scenic
 from scenic.simulators.robosuite.simulator import RobosuiteSimulation
+from scenic.simulators.robosuite.utils import collisionBox
 
 EXAMPLES = os.path.join(os.path.dirname(__file__), "..", "..", "..", "examples")
 
@@ -52,7 +53,7 @@ def test_cube_starts_at_scenic_pose_and_rests_on_table():
         model scenic.simulators.robosuite.model
         new Table
         new Robot at (-0.56, 0, 0), facing -90 deg
-        cube = new Cube at (0.1, 0.1, 0.85), facing 30 deg
+        cube = new Box at (0.1, 0.1, 0.85), facing 30 deg
         record initial cube.position as start
         record final cube.position as end
         record final cube.yaw as yaw
@@ -64,6 +65,84 @@ def test_cube_starts_at_scenic_pose_and_rests_on_table():
     # Table top is at z = 0.8 and the cube is 0.04 m tall.
     assert tuple(records["end"]) == pytest.approx((0.1, 0.1, 0.82), abs=1e-3)
     assert records["yaw"] == pytest.approx(math.radians(30), abs=1e-3)
+
+
+# Sizes are random and uneven, about 0.7-1.3 times each class's default.
+# Uniformly scaled classes (Ball, RoundNut) take only a width.
+@pytest.mark.parametrize(
+    "cls, size, rolls",
+    [
+        (
+            "Box",
+            "with width Range(0.03, 0.05), with length Range(0.05, 0.07), with height Range(0.02, 0.06)",
+            False,
+        ),
+        ("Ball", "with width Range(0.03, 0.06)", True),
+        ("Cylinder", "with width Range(0.03, 0.05), with height Range(0.05, 0.1)", False),
+        (
+            "Bottle",
+            "with width Range(0.04, 0.07), with length Range(0.04, 0.07), with height Range(0.12, 0.2)",
+            False,
+        ),
+        (
+            "Can",
+            "with width Range(0.035, 0.065), with length Range(0.035, 0.065), with height Range(0.06, 0.1)",
+            False,
+        ),
+        (
+            "Lemon",
+            "with width Range(0.05, 0.085), with length Range(0.03, 0.05), with height Range(0.03, 0.05)",
+            True,
+        ),
+        (
+            "Milk",
+            "with width Range(0.03, 0.05), with length Range(0.03, 0.05), with height Range(0.1, 0.18)",
+            False,
+        ),
+        (
+            "Bread",
+            "with width Range(0.035, 0.06), with length Range(0.03, 0.05), with height Range(0.035, 0.06)",
+            False,
+        ),
+        (
+            "Cereal",
+            "with width Range(0.07, 0.13), with length Range(0.04, 0.06), with height Range(0.1, 0.15)",
+            False,
+        ),
+        (
+            "SquareNut",
+            "with width Range(0.09, 0.16), with length Range(0.06, 0.11), with height Range(0.015, 0.025)",
+            False,
+        ),
+        ("RoundNut", "with width Range(0.1, 0.18)", False),
+    ],
+)
+def test_free_object_of_random_size_rests_on_table_where_placed(cls, size, rolls):
+    simulation = simulate(
+        f"""
+        model scenic.simulators.robosuite.model
+        new Table
+        new Robot at (-0.56, 0, 0), facing -90 deg
+        # 5 mm above the table top, which is at z = 0.8.
+        obj = new {cls} {size}, facing 30 deg, on (0.05, -0.05, 0.805)
+        record initial (obj.width, obj.length, obj.height) as size
+        record final obj.position as end
+        """,
+        maxSteps=40,
+    )
+    records = simulation.result.records
+    width, length, height = records["size"]
+    (model,) = simulation.env.freeObjects.values()
+
+    assert tuple(collisionBox(model)[0]) == pytest.approx(
+        (width, length, height), rel=1e-3
+    )
+    if rolls:
+        # A round object can roll onto its narrower side.
+        assert records["end"].z - min(length, height) / 2 == pytest.approx(0.8, abs=2e-3)
+    else:
+        assert records["end"].z - height / 2 == pytest.approx(0.8, abs=2e-3)
+        assert tuple(records["end"])[:2] == pytest.approx((0.05, -0.05), abs=3e-3)
 
 
 def test_lift_example_matches_robosuite_lift(monkeypatch):
