@@ -5,10 +5,9 @@ the Table becomes the arena, Robots are placed where Scenic puts them, and
 every other object is a FreeObject that builds its own robosuite object.
 Every robot keeps robosuite's default controller, whose arms are OSC_POSE for
 every robot except the GR1 humanoids. Humanoids and other robots whose arms
-aren't OSC_POSE are rejected: not supported yet (see NOTES.md).
-
-The interface assumes a valid scene rather than checking it: at least one
-Robot and exactly one unrotated Table.
+aren't OSC_POSE are rejected: not supported yet (see NOTES.md), as are the
+robots and hands in `_UNSUPPORTED`. A scene needs at least one Robot and
+exactly one unrotated Table.
 """
 
 from __future__ import annotations
@@ -52,7 +51,9 @@ def _isLoose(obj: Object) -> bool:
 
 def _physicsStepsIn(timestep: float) -> int:
     """How many physics steps robosuite runs per env step, as env.step counts them."""
-    return int(timestep / macros.SIMULATION_TIMESTEP)
+    # Robosuite gets control_freq = 1 / timestep and steps 1 / control_freq,
+    # which isn't always the same float as timestep (e.g. 0.11).
+    return int((1 / (1 / timestep)) / macros.SIMULATION_TIMESTEP)
 
 
 def _simulatesExactly(timestep: float) -> bool:
@@ -75,13 +76,51 @@ def _checkTimestep(timestep: float) -> None:
     faster = [f for f in rates if f > 1 / timestep][:1]
     suggestions = " or ".join(f"1/{f}" for f in slower + faster)
     warnings.warn(
-        f"robosuite runs int(timestep / {physics:g}) physics steps per step, and "
-        f"{timestep:g} / {physics:g} = {timestep / physics!r}, so each step "
-        f"simulates {steps * physics:g} s, not {timestep:g} s. Use timestep = 1/f "
+        f"robosuite runs int((1 / control_freq) / {physics:g}) physics steps per "
+        f"step, with control_freq = 1 / timestep; for timestep {timestep:g} that is "
+        f"{steps}, so each step simulates {steps * physics:g} s, not {timestep:g} s. "
+        f"Use timestep = 1/f "
         f"where f divides {physicsRate} (robosuite's physics rate in Hz), "
         f"e.g. {suggestions}",
         SimulatorInterfaceWarning,
     )
+
+
+_INSPIRE_HAND = (
+    "its Inspire hand doesn't hold a command, so the gripper actions can't "
+    "open or close it"
+)
+_FOURIER_HAND = "its Fourier hand doesn't fit the gripper actions (see NOTES.md)"
+# Robots and grippers the interface can't drive, with why.
+_UNSUPPORTED = {
+    "SpotWithArm": "it falls over with its legs uncommanded, in robosuite's own tasks too",
+    "SpotArm": "robosuite can't build it",
+    "LeggedManipulatorModel": "robosuite can't build it",
+    "PandaDexRH": _INSPIRE_HAND,
+    "PandaDexLH": _INSPIRE_HAND,
+    "InspireRightHand": _INSPIRE_HAND,
+    "InspireLeftHand": _INSPIRE_HAND,
+    "FourierRightHand": _FOURIER_HAND,
+    "FourierLeftHand": _FOURIER_HAND,
+}
+
+
+def _checkScene(scene: Scene) -> None:
+    """Reject a scene the interface can't build, before robosuite tries."""
+    tables = [obj for obj in scene.objects if obj.isTable]
+    if len(tables) != 1:
+        raise ValueError(f"a robosuite scene needs exactly one Table, not {len(tables)}")
+    table = tables[0]
+    if (table.yaw, table.pitch, table.roll) != (0, 0, 0):
+        raise ValueError("robosuite's table can't be rotated; leave the Table's orientation at 0")
+    robots = _robotsIn(scene)
+    if not robots:
+        raise ValueError("a robosuite scene needs at least one Robot")
+    for obj in robots:
+        for name in (obj.robosuiteName, obj.gripper):
+            if name in _UNSUPPORTED:
+                raise ValueError(f"{name!r} is not supported: {_UNSUPPORTED[name]}")
+        _checkArmsAreOscPose(obj.robosuiteName)
 
 
 def _checkArmsAreOscPose(robotName: str) -> None:
@@ -176,8 +215,7 @@ class RobosuiteSimulation(Simulation):
         self.env = None
         timestep = 0.05 if timestep is None else timestep  # robosuite's 20 Hz
         _checkTimestep(timestep)
-        for obj in _robotsIn(scene):
-            _checkArmsAreOscPose(obj.robosuiteName)
+        _checkScene(scene)
         super().__init__(scene, timestep=timestep, **kwargs)
 
     def setup(self) -> None:
@@ -194,6 +232,16 @@ class RobosuiteSimulation(Simulation):
             hard_reset=False,  # the env is built for this scene; don't rebuild it
         )
         self.env.reset()  # robosuite starts every episode with reset()
+        # Parts on absolute joint-position control (Tiago's torso and head)
+        # read an uncommanded step's 0 as "go to 0", so hold their start pose.
+        self.holdCommands = {
+            robot: {
+                part: self.env.sim.data.qpos[controller.qpos_index].copy()
+                for part, controller in robot.composite_controller.part_controllers.items()
+                if getattr(controller, "input_type", None) == "absolute"
+            }
+            for robot in self.env.robots
+        }
         super().setup()  # calls createObjectInSimulator for each object
 
     def createObjectInSimulator(self, obj: Object) -> None:
@@ -201,7 +249,8 @@ class RobosuiteSimulation(Simulation):
         if obj.isRobot:
             obj.robosuiteObject = self.env.robotFor[obj]
             # This step's commands per robot part ("right", "right_gripper", ...),
-            # filled by actions; a part with no command gets robosuite's 0.
+            # filled by actions; a part with no command gets robosuite's 0
+            # (or its hold command, for absolute joint-position parts).
             obj._partCommands = {}
             return
         if obj.isTable:
@@ -223,7 +272,7 @@ class RobosuiteSimulation(Simulation):
         robots = self.env.robotFor  # in env.robots order, as env.step expects
         action = np.concatenate(
             [
-                robot.create_action_vector(obj._partCommands)
+                robot.create_action_vector(self.holdCommands[robot] | obj._partCommands)
                 for obj, robot in robots.items()
             ]
         )

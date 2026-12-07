@@ -74,7 +74,8 @@ class RobosuiteObject:
     isTable: False
 
 class Robot(RobosuiteObject):
-    """A robot, any of robosuite's (``robosuite.ALL_ROBOTS``).
+    """A robot, any of robosuite's (``robosuite.ALL_ROBOTS``) but those NOTES.md
+    lists as unsupported, which the simulator rejects.
 
     Its base is the bottom of its Scenic box, so ``new Robot on (x, y, 0)``
     stands it on the floor, and it faces along its yaw like any Scenic object.

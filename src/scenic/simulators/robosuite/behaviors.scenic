@@ -12,16 +12,28 @@ from scenic.simulators.robosuite.actions import *
 from scenic.simulators.robosuite.actions import _arm
 
 behavior _MoveGripperFully(action, arm):
-    """Repeat a gripper action until robosuite's gripper command reaches its limit.
+    """Repeat a gripper action until the fingers stop moving.
 
     Robosuite moves a gripper's command only part of the way per step, so one
-    action does not open or close it.
+    action does not open or close it. The command's ramp counts steps but the
+    fingers move in seconds, so at high control rates the command reaches its
+    limit before the fingers have moved: wait for both. Stopped means no
+    finger joint moved more than 1 mm (or 1 mrad) in the last 0.1 s, which
+    every gripper reached at 10-500 Hz, open, closed or closed on an object.
     """
-    gripper = self.robosuiteObject.gripper[_arm(self, arm)]
+    robot = self.robosuiteObject
+    arm = _arm(self, arm)
+    gripper = robot.gripper[arm]
+    joints = robot._ref_gripper_joint_pos_indexes[arm]
+    window = max(1, round(0.1 / simulation().timestep))
+    positions = []
     while True:
         before = gripper.current_action.copy()
         take action
-        if np.array_equal(gripper.current_action, before):
+        positions.append(robot.sim.data.qpos[joints].copy())
+        ramped = np.array_equal(gripper.current_action, before)
+        if (ramped and len(positions) > window
+                and np.abs(positions[-1] - positions[-1 - window]).max() < 0.001):
             return
 
 behavior OpenGripper(arm=None):
@@ -50,10 +62,14 @@ behavior MoveEndEffectorTo(target, tolerance=0.001, arm=None):
     if tolerance <= 0:
         raise ValueError(f"tolerance must be positive, not {tolerance}")
     target = Vector(*target)  # also accepts robosuite's numpy positions
-    maxStep = 0.05  # metres per step at a command of 1 (OSC_POSE's default)
+    maxStep = 0.05  # metres the goal is set ahead at a command of 1 (OSC_POSE's default)
     window = round(3 / simulation().timestep)  # the arm's pace is set in seconds
     closest = []  # closest approach so far, after each step
+    lastStep = None
     while True:
+        if lastStep is not None and simulation().currentTime != lastStep + 1:
+            closest = []  # resumed after an interrupt, which may have moved the arm
+        lastStep = simulation().currentTime
         error = target - endEffectorPosition(self, arm)
         distance = error.norm()
         if distance < tolerance:

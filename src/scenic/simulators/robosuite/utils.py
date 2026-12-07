@@ -77,6 +77,8 @@ def collisionBox(mujocoObject) -> tuple[np.ndarray, np.ndarray]:
             ]
         points.extend(data.geom_xpos[geom] + np.asarray(local) @ rotation.T)
 
-    points = np.array(points) - data.xpos[root]
+    # Into the root body's frame: the XML may rotate it, but the free joint
+    # replaces that rotation with Scenic's orientation.
+    points = (np.array(points) - data.xpos[root]) @ data.xmat[root].reshape(3, 3)
     low, high = points.min(axis=0), points.max(axis=0)
     return high - low, (high + low) / 2

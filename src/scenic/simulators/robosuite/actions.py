@@ -69,11 +69,15 @@ class MoveEndEffectorAction(RobotAction):
     """Move a robot's end effector for one step (robosuite OSC_POSE, delta input).
 
     Args:
-        translation: (dx, dy, dz) in the arm's base frame (+x is the robot's
-            forward), each in [-1, 1]; 1 is the controller's maximum, 0.05 m
-            per step by default. Larger values are clipped.
+        translation: (dx, dy, dz) in the arm's base frame (+x is the arm
+            base's forward: the robot's forward, except Baxter's arms, which
+            point 45 deg outward), each in [-1, 1]; larger values are clipped.
+            1 sets the controller's goal 0.05 m ahead of the end effector by
+            default; the arm follows at its own pace, about 0.25 m/s for the
+            Panda at any timestep.
         rotation: axis-angle (ax, ay, az) in the arm's base frame, each in
-            [-1, 1]; 1 is 0.5 rad per step by default.
+            [-1, 1]; 1 sets the goal 0.5 rad ahead by default, and the arm
+            turns well short of that in one step.
         arm: The arm to move; needed only if the robot has more than one.
     """
 
@@ -84,6 +88,11 @@ class MoveEndEffectorAction(RobotAction):
         arm: str | None = None,
     ) -> None:
         super().__init__(arm)
+        if len(translation) != 3 or len(rotation) != 3:
+            raise ValueError(
+                f"translation and rotation need 3 components each, not "
+                f"{len(translation)} and {len(rotation)}"
+            )
         self.delta = np.array([*translation, *rotation], dtype=float)
 
     def applyTo(self, agent: Object, simulation: RobosuiteSimulation) -> None:

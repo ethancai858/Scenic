@@ -7,6 +7,8 @@ import pytest
 
 pytest.importorskip("robosuite")
 
+from robosuite.models.objects import MujocoXMLObject
+
 import scenic
 from scenic.core.errors import InvalidScenarioError
 from scenic.core.simulators import SimulatorInterfaceWarning, TerminationType
@@ -131,7 +133,7 @@ def test_free_object_of_random_size_rests_on_table_where_placed(cls, size, rolls
         record initial (obj.width, obj.length, obj.height) as size
         record final obj.position as end
         """,
-        maxSteps=40,
+        maxSteps=200 if rolls else 40,  # one standing on its narrow side rolls a while
     )
     records = simulation.result.records
     width, length, height = records["size"]
@@ -237,6 +239,7 @@ def test_mujoco_time_matches_scenic_time(monkeypatch, timestep):
         (1 / 30, "e.g. 1/25 or 1/50"),
         (0.086, "e.g. 1/10 or 1/20"),
         (0.001, "e.g. 1/500"),
+        (0.11, "e.g. 1/5 or 1/10"),  # 1 / (1 / 0.11) is a hair under 0.11
     ],
 )
 def test_timestep_robosuite_cannot_simulate_warns(timestep, suggestion):
@@ -245,33 +248,95 @@ def test_timestep_robosuite_cannot_simulate_warns(timestep, suggestion):
         simulator.simulate(scene, maxSteps=1, timestep=timestep)
 
 
-def test_robot_whose_arms_are_not_osc_pose_is_rejected():
-    with pytest.raises(ValueError, match="OSC_POSE"):
+@pytest.mark.parametrize(
+    "scene, message",
+    [
+        ('new Table\nnew Robot on (-0.66, 0, 0), with robosuiteName "GR1FixedLowerBody"', "OSC_POSE"),
+        ('new Table\nnew Robot on (-0.66, 0, 0), with robosuiteName "PandaDexRH"', "Inspire hand"),
+        ('new Table\nnew Robot on (-0.9, 0, 0), with robosuiteName "SpotWithArm"', "falls over"),
+        ("new Table facing 30 deg\nnew Robot on (-0.8, 0, 0)", "can't be rotated"),
+        ("new Robot", "exactly one Table"),
+    ],
+)
+def test_scene_the_interface_cannot_build_is_rejected(scene, message):
+    with pytest.raises(ValueError, match=message):
+        simulate("model scenic.simulators.robosuite.model\n" + scene, maxSteps=1)
+
+
+def test_failed_setup_raises_its_own_error_and_next_simulation_runs():
+    with pytest.raises(AssertionError, match="NoSuchGripper"):
         simulate(
             """
             model scenic.simulators.robosuite.model
             new Table
-            ego = new Robot on (-0.66, 0, 0), with robosuiteName "GR1FixedLowerBody"
+            new Robot on (-0.56, 0, 0), facing -90 deg, with gripper "NoSuchGripper"
             """,
             maxSteps=1,
         )
+    scene, simulator = tableAndRobot()
+    assert simulator.simulate(scene, maxSteps=1) is not None
 
 
-def test_close_gripper_closes_fingers():
+def test_idle_tiago_holds_its_torso():
     simulation = simulate(
         """
         model scenic.simulators.robosuite.model
-        behavior Grip():
-            do CloseGripper()
-            while True:
-                wait
         new Table
-        ego = new Robot on (-0.56, 0, 0), facing -90 deg, with behavior Grip
+        ego = new Robot on (-0.9, 0, 0), facing -90 deg, with robosuiteName "Tiago"
+        record initial endEffectorPosition(ego, "right") as start
+        record final endEffectorPosition(ego, "right") as end
         """,
-        maxSteps=40,
+        maxSteps=20,
     )
-    robot = simulation.env.robots[0]
-    assert robot.gripper["right"].current_action == pytest.approx([-1, 1])
+    records = simulation.result.records
+    assert (records["end"] - records["start"]).norm() < 0.002
+
+
+def test_collision_box_is_in_root_body_frame():
+    # The slab's root body is turned 90 deg about y in the XML.
+    path = os.path.join(os.path.dirname(__file__), "rotated_slab.xml")
+    size, _ = collisionBox(MujocoXMLObject(path, name="slab"))
+    assert tuple(size) == pytest.approx((0.1, 0.04, 0.02))
+
+
+# The gripper's command ramps per step but its fingers move in seconds, so at
+# 500 Hz the command saturates long before the fingers have moved.
+@pytest.mark.parametrize("timestep", [0.05, 0.002])
+def test_gripper_behaviors_return_with_fingers_moved(timestep):
+    simulation = scenic.scenarioFromString(
+        textwrap.dedent(
+            """
+            model scenic.simulators.robosuite.model
+            behavior Grip():
+                do OpenGripper()
+                take CloseGripperAction()  # one step: record the open fingers
+                do CloseGripper()
+                terminate simulation
+            new Table
+            ego = new Robot on (-0.56, 0, 0), facing -90 deg, with behavior Grip
+            """
+        ),
+        params={"render": False},
+    )
+    scene, _ = simulation.generate(maxIterations=100)
+    simulator = simulation.getSimulator()
+    fingers = []
+    step = RobosuiteSimulation.step
+
+    def recordingStep(self):
+        step(self)
+        robot = self.env.robots[0]
+        fingers.append(self.env.sim.data.qpos[robot._ref_gripper_joint_pos_indexes["right"]][0])
+
+    try:
+        with pytest.MonkeyPatch.context() as patch:
+            patch.setattr(RobosuiteSimulation, "step", recordingStep)
+            simulator.simulate(scene, maxSteps=round(5 / timestep), timestep=timestep)
+    finally:
+        simulator.destroy()
+    # The Panda's fingers are about 0.04 open and 0 closed; they start at 0.021.
+    assert max(fingers) > 0.035
+    assert fingers[-1] < 0.005
 
 
 def test_gripper_command_lasts_one_step():
@@ -399,6 +464,27 @@ def test_move_end_effector_to_rejects_bad_arguments(arguments, message):
             """,
             maxSteps=5,
         )
+
+
+def test_move_end_effector_to_resumes_after_interrupt_moves_arm():
+    simulation = simulate(
+        """
+        model scenic.simulators.robosuite.model
+        behavior Reach():
+            try:
+                do MoveEndEffectorTo((0.1, 0, 0.85))
+            interrupt when simulation().currentTime == 15:
+                do MoveEndEffectorTo((-0.1, 0, 1.1))
+            terminate simulation
+        new Table
+        ego = new Robot on (-0.56, 0, 0), facing -90 deg, with behavior Reach
+        record final endEffectorPosition(ego) as reached
+        """,
+        maxSteps=200,
+    )
+    assert tuple(simulation.result.records["reached"]) == pytest.approx(
+        (0.1, 0, 0.85), abs=0.001
+    )
 
 
 def test_move_end_effector_to_unreachable_point_times_out():
