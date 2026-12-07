@@ -5,8 +5,9 @@
 The interface was written against the robots, grippers and objects that ship
 with robosuite, using their default controller configs. Custom robots,
 grippers or controller setups will probably not work without changes: the
-code assumes things those built-in modules happen to share, such as OSC_POSE
-arms named `right`/`left` and grippers that respond to an open/close sign.
+code assumes things those built-in modules happen to share, such as arms named
+`right`/`left` under OSC_POSE (or GR1's WHOLE_BODY_IK), and grippers that
+respond to an open/close sign (or the Fourier hands' `grasp_qpos`).
 
 ## The GR1 humanoids
 
@@ -60,9 +61,10 @@ Measured limits, from runs at 20 Hz unless noted:
 - **A GR1's hands sag up to 1 cm in its first second** and then return to
   their start pose. A move in that time aims from the sagging hand, as OSC_POSE
   would.
-- **No scripted GR1 grasp yet.** The fingers reach at least 4.5 cm below the
-  grip site and the hand points forward, so a grasp from above presses into
-  the table. Picking up an object needs a hand rotation chosen in the
+- **No scripted GR1 grasp yet.** A few tries at lifting the cube from above,
+  with the hand's start orientation, stalled short of it; the fingers reach at
+  least 4.5 cm below the grip site, but contact with the table wasn't
+  confirmed. Picking up an object likely needs a hand rotation chosen in the
   scenario.
 
 ## Other robots and hands rejected

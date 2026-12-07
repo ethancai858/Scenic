@@ -591,31 +591,39 @@ def test_idle_gr1_holds_its_hands():
     assert (records["end"] - records["start"]).norm() < 0.002
 
 
+# The last case turns the robot (robosuite yaw 90 deg) and moves the left arm.
+_FACING_TABLE = "(-0.55, 0, 0), facing -90 deg"
+
+
 @pytest.mark.parametrize(
-    "robot, target", [("GR1", (-0.2, -0.3, 1.0)), ("GR1ArmsOnly", (-0.2, -0.2, 1.0))]
+    "robot, place, arm, other, target",
+    [
+        ("GR1", _FACING_TABLE, "right", "left", (-0.2, -0.3, 1.0)),
+        ("GR1ArmsOnly", _FACING_TABLE, "right", "left", (-0.2, -0.2, 1.0)),
+        ("GR1", "(0, -0.55, 0), facing 0 deg", "left", "right", (-0.3, -0.2, 1.0)),
+    ],
 )
-def test_gr1_reaches_world_point_and_other_hand_holds(robot, target):
+def test_gr1_reaches_world_point_and_other_hand_holds(robot, place, arm, other, target):
     simulation = simulate(
         f"""
         model scenic.simulators.robosuite.model
         behavior Reach():
-            do MoveEndEffectorTo({target}, arm="right")
+            do MoveEndEffectorTo({target}, arm="{arm}")
             for _ in range(20):
                 wait
             terminate simulation
         new Table
-        ego = new Robot on (-0.55, 0, 0), facing -90 deg, with robosuiteName "{robot}",
-            with behavior Reach
-        record initial endEffectorPosition(ego, "left") as leftStart
-        record final endEffectorPosition(ego, "left") as leftEnd
-        record final endEffectorPosition(ego, "right") as reached
+        ego = new Robot on {place}, with robosuiteName "{robot}", with behavior Reach
+        record initial endEffectorPosition(ego, "{other}") as otherStart
+        record final endEffectorPosition(ego, "{other}") as otherEnd
+        record final endEffectorPosition(ego, "{arm}") as reached
         """,
         maxSteps=200,
     )
     records = simulation.result.records
     assert simulation.result.terminationType == TerminationType.terminatedByBehavior
     assert tuple(records["reached"]) == pytest.approx(target, abs=0.002)
-    assert (records["leftEnd"] - records["leftStart"]).norm() < 0.002
+    assert (records["otherEnd"] - records["otherStart"]).norm() < 0.002
 
 
 def test_gr1_hand_turns_about_arm_base_axis():
