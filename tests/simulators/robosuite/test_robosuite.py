@@ -128,6 +128,25 @@ def test_close_gripper_closes_fingers():
     assert robot.gripper["right"].current_action == pytest.approx([-1, 1])
 
 
+def test_gripper_command_lasts_one_step():
+    simulation = simulate(
+        """
+        model scenic.simulators.robosuite.model
+        behavior GripOnce():
+            take CloseGripperAction()
+            while True:
+                wait
+        new Table
+        ego = new Robot at (-0.56, 0, 0), facing -90 deg, with behavior GripOnce
+        """,
+        maxSteps=20,
+    )
+    # Like a robosuite action of 0, no command holds the gripper; one close
+    # command moves the Panda gripper by its speed, 0.2.
+    robot = simulation.env.robots[0]
+    assert robot.gripper["right"].current_action == pytest.approx([-0.2, 0.2])
+
+
 def test_stock_task_places_its_objects_where_scenic_says():
     simulation = simulate(
         """

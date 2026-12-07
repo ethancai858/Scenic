@@ -36,19 +36,26 @@ class MoveEndEffectorAction(RobotAction):
         self.delta = np.array([*translation, *rotation], dtype=float)
 
     def applyTo(self, agent: Object, simulation: RobosuiteSimulation) -> None:
-        robot = agent.robosuiteObject
-        arm = robot.arms[0]
-        simulation.armCommands.setdefault(robot, {})[arm] = self.delta
+        arm = agent.robosuiteObject.arms[0]
+        agent._partCommands[arm] = self.delta
 
 
-class SetGripperAction(RobotAction):
-    """Open or close a robot's gripper; it keeps moving until told otherwise."""
+class _GripperAction(RobotAction):
+    """Move a robot's gripper one step: robosuite moves it by the gripper's
+    ``speed`` (0.2 of its range for the Panda) per step toward the command."""
 
-    def __init__(self, closed: bool) -> None:
-        self.closed = closed
+    command = None  # robosuite's gripper input: 1 closes, -1 opens
 
     def applyTo(self, agent: Object, simulation: RobosuiteSimulation) -> None:
         robot = agent.robosuiteObject
         arm = robot.arms[0]
-        command = np.full(robot.gripper[arm].dof, 1.0 if self.closed else -1.0)
-        simulation.gripperCommands.setdefault(robot, {})[f"{arm}_gripper"] = command
+        command = np.full(robot.gripper[arm].dof, self.command)
+        agent._partCommands[f"{arm}_gripper"] = command
+
+
+class OpenGripperAction(_GripperAction):
+    command = -1.0
+
+
+class CloseGripperAction(_GripperAction):
+    command = 1.0

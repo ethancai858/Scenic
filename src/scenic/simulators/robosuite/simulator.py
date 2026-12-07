@@ -48,8 +48,6 @@ from scenic.simulators.robosuite.utils import (
 )
 
 if TYPE_CHECKING:
-    from robosuite.robots import Robot as RobosuiteRobot
-
     from scenic.core.object_types import Object
     from scenic.core.scenarios import Scene
 
@@ -205,12 +203,6 @@ class RobosuiteSimulation(Simulation):
         self, scene: Scene, env: ManipulationEnv, *, timestep: float, **kwargs
     ) -> None:
         self.env = env
-        # Commands for the next env.step(), per robosuite robot and part
-        # ("right", "right_gripper", ...). Arm commands last one step; gripper
-        # commands persist, since a robosuite gripper only moves a little per
-        # step toward the commanded side.
-        self.armCommands: dict[RobosuiteRobot, dict[str, np.ndarray]] = {}
-        self.gripperCommands: dict[RobosuiteRobot, dict[str, np.ndarray]] = {}
         self.reward = 0.0  # the robosuite task's reward for the last step
         super().__init__(scene, timestep=timestep, **kwargs)
 
@@ -225,6 +217,9 @@ class RobosuiteSimulation(Simulation):
         if obj.isRobot:
             # Scene robots and env robots are in the same order.
             obj.robosuiteObject = self.env.robots[_robotsIn(self.scene).index(obj)]
+            # This step's commands per robot part ("right", "right_gripper", ...),
+            # filled by actions; a part with no command gets robosuite's 0.
+            obj._partCommands = {}
             return
         if obj.isTable:
             return
@@ -247,18 +242,15 @@ class RobosuiteSimulation(Simulation):
         self.env.sim.forward()
 
     def step(self) -> None:
+        robots = _robotsIn(self.scene)  # in env.robots order
         action = np.concatenate(
             [
-                robot.create_action_vector(
-                    {
-                        **self.gripperCommands.get(robot, {}),
-                        **self.armCommands.get(robot, {}),
-                    }
-                )
-                for robot in self.env.robots
+                obj.robosuiteObject.create_action_vector(obj._partCommands)
+                for obj in robots
             ]
         )
-        self.armCommands = {}
+        for obj in robots:
+            obj._partCommands = {}  # like robosuite, every command lasts one step
         # env.step also refreshes the viewer when render=True.
         _, self.reward, _, _ = self.env.step(action)
 
