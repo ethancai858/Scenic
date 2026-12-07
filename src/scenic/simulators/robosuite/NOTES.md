@@ -1,5 +1,13 @@
 # robosuite interface: notes
 
+## Built for robosuite's existing modules
+
+The interface was written against the robots, grippers and objects that ship
+with robosuite, using their default controller configs. Custom robots,
+grippers or controller setups will probably not work without changes: the
+code assumes things those built-in modules happen to share, such as OSC_POSE
+arms named `right`/`left` and grippers that respond to an open/close sign.
+
 ## Unsupported on purpose: the GR1 humanoids
 
 The interface targets robosuite's single- and two-arm manipulators. The GR1
