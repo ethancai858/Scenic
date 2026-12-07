@@ -69,21 +69,18 @@ def _checkTimestep(timestep: float) -> None:
     if _simulatesExactly(timestep):
         return
     physics = macros.SIMULATION_TIMESTEP
+    physicsRate = round(1 / physics)
     steps = _physicsStepsIn(timestep)
-    nearby = [
-        round(n * physics, 6)
-        for n in range(max(1, steps - 2), steps + 4)
-        if _simulatesExactly(round(n * physics, 6))
-    ]
-    below = [t for t in nearby if t < timestep][-1:]
-    above = [t for t in nearby if t > timestep][:1]
-    suggestions = " or ".join(f"{t:g}" for t in below + above)
+    rates = [f for f in range(1, physicsRate + 1) if physicsRate % f == 0]
+    slower = [f for f in rates if f < 1 / timestep][-1:]
+    faster = [f for f in rates if f > 1 / timestep][:1]
+    suggestions = " or ".join(f"1/{f}" for f in slower + faster)
     warnings.warn(
-        f"robosuite runs int(timestep / {physics:g}) physics steps per step, so "
-        f"timestep / {physics:g} must be a whole number in floating point; "
+        f"robosuite runs int(timestep / {physics:g}) physics steps per step, and "
         f"{timestep:g} / {physics:g} = {timestep / physics!r}, so each step "
-        f"simulates {steps * physics:g} s, not {timestep:g} s. "
-        f"Use e.g. {suggestions}",
+        f"simulates {steps * physics:g} s, not {timestep:g} s. Use timestep = 1/f "
+        f"where f divides {physicsRate} (robosuite's physics rate in Hz), "
+        f"e.g. {suggestions}",
         SimulatorInterfaceWarning,
     )
 
