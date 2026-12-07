@@ -206,11 +206,7 @@ def test_end_effector_moves_toward_robot_forward(
     assert np.dot(moved / np.linalg.norm(moved), direction) > 0.95
 
 
-# 1/30 s is not a whole number of robosuite's 0.002 s physics steps, and
-# 0.001 s is shorter than one.
-@pytest.mark.parametrize("timestep", [0.05, 1 / 30, 0.001])
-def test_mujoco_time_matches_scenic_time(monkeypatch, timestep):
-    steps = 30
+def tableAndRobot():
     scenario = scenic.scenarioFromString(
         textwrap.dedent(
             """
@@ -222,10 +218,27 @@ def test_mujoco_time_matches_scenic_time(monkeypatch, timestep):
         params={"render": False},
     )
     scene, _ = scenario.generate(maxIterations=100)
-    simulator = scenario.getSimulator()
+    return scene, scenario.getSimulator()
+
+
+@pytest.mark.parametrize("timestep", [0.05, 0.02])
+def test_mujoco_time_matches_scenic_time(monkeypatch, timestep):
+    scene, simulator = tableAndRobot()
     monkeypatch.setattr(RobosuiteSimulation, "destroy", lambda self: None)
-    simulation = simulator.simulate(scene, maxSteps=steps, timestep=timestep)
-    assert simulation.env.sim.data.time == pytest.approx(steps * timestep)
+    simulation = simulator.simulate(scene, maxSteps=30, timestep=timestep)
+    assert simulation.env.sim.data.time == pytest.approx(30 * timestep)
+
+
+# Not whole 0.002 s physics steps; a multiple robosuite's float division
+# undercounts; shorter than one physics step.
+@pytest.mark.parametrize(
+    "timestep, suggestion",
+    [(1 / 30, "timestep=0.032"), (0.086, "timestep=0.084"), (0.001, "timestep=0.002")],
+)
+def test_timestep_robosuite_cannot_simulate_is_rejected(timestep, suggestion):
+    scene, simulator = tableAndRobot()
+    with pytest.raises(ValueError, match=suggestion):
+        simulator.simulate(scene, maxSteps=1, timestep=timestep)
 
 
 def test_close_gripper_closes_fingers():

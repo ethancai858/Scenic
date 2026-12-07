@@ -15,6 +15,7 @@ import math
 from typing import TYPE_CHECKING
 
 import numpy as np
+from robosuite import macros
 from robosuite.controllers import (
     load_composite_controller_config,
     load_part_controller_config,
@@ -47,6 +48,52 @@ def _isLoose(obj: Object) -> bool:
     """Loose objects move freely, so their state is read back from MuJoCo
     (everything but robots and the table)."""
     return not (obj.isRobot or obj.isTable)
+
+
+def _physicsStepsIn(timestep: float) -> int:
+    """How many physics steps robosuite runs per env step, as env.step counts them."""
+    return int(timestep / macros.SIMULATION_TIMESTEP)
+
+
+def _simulatesExactly(timestep: float) -> bool:
+    return math.isclose(_physicsStepsIn(timestep) * macros.SIMULATION_TIMESTEP, timestep)
+
+
+def _checkTimestep(timestep: float) -> None:
+    """Reject a timestep robosuite would silently shorten.
+
+    Robosuite fills each env step with whole physics steps and drops any
+    remainder, so Scenic's clock would run ahead of MuJoCo's.
+    """
+    if _simulatesExactly(timestep):
+        return
+    physics = macros.SIMULATION_TIMESTEP
+    steps = _physicsStepsIn(timestep)
+    nearby = [
+        round(n * physics, 6)
+        for n in range(max(1, steps - 2), steps + 4)
+        if _simulatesExactly(round(n * physics, 6))
+    ]
+    below = [t for t in nearby if t < timestep][-1:]
+    above = [t for t in nearby if t > timestep][:1]
+    suggestions = " or ".join(f"{t:g}" for t in below + above)
+    whole = round(timestep / physics)
+    why = (
+        f" ({timestep:g} s is {whole} physics steps, but floating-point "
+        f"division gives just under {whole}, which int() rounds down)"
+        if math.isclose(whole * physics, timestep)
+        else ""
+    )
+    raise ValueError(
+        f"robosuite cannot simulate a timestep of {timestep:g} s exactly. "
+        f"Each Scenic step runs whole physics steps of {physics:g} s "
+        f"(robosuite.macros.SIMULATION_TIMESTEP), and robosuite counts "
+        f"int({timestep:g} / {physics:g}) = {steps} of them, which simulates "
+        f"only {steps * physics:g} s{why}, so MuJoCo would fall behind Scenic's "
+        f"clock every step. Use a timestep robosuite simulates exactly, such "
+        f"as {suggestions} s: simulator.simulate(scene, timestep={(below + above)[0]:g}). "
+        f"Robosuite's default 0.05 s (20 Hz) always works."
+    )
 
 
 def _oscPoseControllerConfig(robotName: str) -> dict:
@@ -113,16 +160,6 @@ class ScenicRobosuiteEnv(ManipulationEnv):
             mujoco_objects=list(self.freeObjects.values()),
         )
 
-    def initialize_time(self, control_freq: float) -> None:
-        super().initialize_time(control_freq)
-        # Robosuite runs int(control / physics timestep) physics steps per
-        # control step, dropping any remainder; shrink the physics timestep so
-        # a whole number of steps, each no longer than robosuite's, fills it.
-        steps = math.ceil(self.control_timestep / self.model_timestep - 1e-9)
-        # One ulp smaller, so float division cannot round int() down a step.
-        self.model_timestep = math.nextafter(self.control_timestep / steps, 0)
-        self.sim.model.opt.timestep = self.model_timestep
-
     def reward(self, action=None) -> float:
         return 0.0  # scenarios record their own reward
 
@@ -151,6 +188,7 @@ class RobosuiteSimulation(Simulation):
         self.render = render
         self.env = None
         timestep = 0.05 if timestep is None else timestep  # robosuite's 20 Hz
+        _checkTimestep(timestep)
         super().__init__(scene, timestep=timestep, **kwargs)
 
     def setup(self) -> None:
