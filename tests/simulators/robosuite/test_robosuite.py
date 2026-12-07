@@ -726,3 +726,33 @@ def test_gr1_and_panda_both_reach_their_points():
     records = simulation.result.records
     assert tuple(records["gr1"]) == pytest.approx((-0.2, -0.3, 1.0), abs=0.002)
     assert tuple(records["panda"]) == pytest.approx((0.1, 0.0, 1.0), abs=0.002)
+
+
+# GR1FloatingBody has OSC_POSE arms on a delta joint-position torso; without a
+# hold, a reach drags the torso (about 9 mrad here) and the other hand with it.
+def test_gr1_floating_body_reach_leaves_torso_and_other_hand():
+    simulation = simulate(
+        """
+        model scenic.simulators.robosuite.model
+        behavior Reach():
+            do MoveEndEffectorTo((-0.222, -0.29, 1.024), arm="right")
+            for _ in range(40):
+                wait
+            terminate simulation
+        def torso(robot):
+            controller = robot.composite_controller.part_controllers["torso"]
+            return robot.sim.data.qpos[controller.qpos_index].copy()
+        new Table
+        ego = new Robot on (-0.55, 0, 0), facing -90 deg,
+            with robosuiteName "GR1FloatingBody", with behavior Reach
+        record initial endEffectorPosition(ego, "left") as leftStart
+        record final endEffectorPosition(ego, "left") as leftEnd
+        record initial torso(ego.robosuiteObject) as torsoStart
+        record final torso(ego.robosuiteObject) as torsoEnd
+        """,
+        maxSteps=300,
+    )
+    records = simulation.result.records
+    assert simulation.result.terminationType == TerminationType.terminatedByBehavior
+    assert np.abs(records["torsoEnd"] - records["torsoStart"]).max() < 0.003
+    assert (records["leftEnd"] - records["leftStart"]).norm() < 0.0015

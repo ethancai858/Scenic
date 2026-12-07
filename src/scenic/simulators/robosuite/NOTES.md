@@ -12,9 +12,13 @@ respond to an open/close sign (or the dexterous hands' `grasp_qpos`).
 ## The GR1 humanoids
 
 `GR1`, `GR1ArmsOnly` and `GR1FixedLowerBody` are supported. `GR1FloatingBody` has OSC_POSE arms
-and goes through the same path as the other robots. It reaches targets, but
-while one hand moves the other strays about 3 cm and stays there (seen once,
-not investigated). `GR1FixedLowerBody`'s default controller,
+on a torso and head under delta joint-position control, which read an
+uncommanded 0 as "stay where you are": a reach dragged the torso along and
+the other hand strayed up to 3.4 cm. The simulator steers such parts back to
+their start pose each step (`jointStarts`; PandaOmron's torso too). With the
+torso held, a right-hand reach lands up to about 14 cm from the start pose;
+further, OSC_POSE nears the straight elbow and the reach fails with
+`ManipulatorTimeout`. `GR1FixedLowerBody`'s default controller,
 `WHOLE_BODY_MINK_IK`, lives in `robosuite.examples`, which the pip package
 doesn't ship, so the simulator gives it GR1's `WHOLE_BODY_IK` config
 (`_CONTROLLER_OF`); robosuite drops the config's legs and base, which it

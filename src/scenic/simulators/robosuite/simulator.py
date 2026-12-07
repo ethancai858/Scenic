@@ -19,6 +19,7 @@ import warnings
 import numpy as np
 from robosuite import macros
 from robosuite.controllers import load_composite_controller_config
+from robosuite.controllers.parts.generic.joint_pos import JointPositionController
 from robosuite.environments.manipulation.manipulation_env import ManipulationEnv
 from robosuite.models.arenas import TableArena
 from robosuite.models.tasks import ManipulationTask
@@ -256,6 +257,19 @@ class RobosuiteSimulation(Simulation):
         self.env.reset()  # robosuite starts every episode with reset()
         # Sent for each part with no command this step; actions update them.
         self.holdCommands = {robot: self._startHold(robot) for robot in self.env.robots}
+        # Parts on delta joint-position control (GR1FloatingBody's torso and
+        # head) read 0 as "stay where you are", which lets the arms drag them
+        # along; step() steers them back to these start poses instead.
+        self.jointStarts = {
+            robot: {
+                part: (controller, self.env.sim.data.qpos[controller.qpos_index].copy())
+                for part, controller in robot.composite_controller.part_controllers.items()
+                if isinstance(controller, JointPositionController)
+                and controller.input_type == "delta"
+            }
+            for robot in self.env.robots
+            if not usesIK(robot)  # WHOLE_BODY_IK drives these parts itself
+        }
         super().setup()  # calls createObjectInSimulator for each object
 
     def _startHold(self, robot) -> dict[str, np.ndarray]:
@@ -279,8 +293,8 @@ class RobosuiteSimulation(Simulation):
             obj.robosuiteObject = self.env.robotFor[obj]
             # This step's commands per robot part ("right", "right_gripper", ...),
             # filled by actions; a part with no command gets robosuite's 0, or
-            # its hold command (absolute joint-position parts, IK arms, and
-            # Fourier hands).
+            # its hold command (joint-position parts, IK arms, and dexterous
+            # hands).
             obj._partCommands = {}
             return
         if obj.isTable:
@@ -299,6 +313,12 @@ class RobosuiteSimulation(Simulation):
         self.env.sim.forward()
 
     def step(self) -> None:
+        qpos = self.env.sim.data.qpos
+        for robot, starts in self.jointStarts.items():
+            for part, (controller, start) in starts.items():
+                # A delta command of 1 moves output_max (symmetric by default).
+                offset = (start - qpos[controller.qpos_index]) / controller.output_max
+                self.holdCommands[robot][part] = np.clip(offset, -1, 1)
         robots = self.env.robotFor  # in env.robots order, as env.step expects
         action = np.concatenate(
             [
