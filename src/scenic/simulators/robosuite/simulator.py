@@ -5,7 +5,7 @@ the Table becomes the arena, Robots are placed where Scenic puts them, and
 every other object is a FreeObject that builds its own robosuite object.
 Every robot keeps robosuite's default controller, whose arms are OSC_POSE for
 every robot except the GR1 humanoids. Humanoids and other robots whose arms
-aren't OSC_POSE are not supported yet (see NOTES.md).
+aren't OSC_POSE are rejected: not supported yet (see NOTES.md).
 
 The interface assumes a valid scene rather than checking it: at least one
 Robot and exactly one unrotated Table.
@@ -19,6 +19,7 @@ import warnings
 
 import numpy as np
 from robosuite import macros
+from robosuite.controllers import load_composite_controller_config
 from robosuite.environments.manipulation.manipulation_env import ManipulationEnv
 from robosuite.models.arenas import TableArena
 from robosuite.models.tasks import ManipulationTask
@@ -81,6 +82,22 @@ def _checkTimestep(timestep: float) -> None:
         f"e.g. {suggestions}",
         SimulatorInterfaceWarning,
     )
+
+
+def _checkArmsAreOscPose(robotName: str) -> None:
+    """Reject a robot whose default arm controller isn't OSC_POSE.
+
+    The actions send end-effector pose changes, which only OSC_POSE reads.
+    Every robosuite robot but the GR1 humanoids passes (see NOTES.md).
+    """
+    config = load_composite_controller_config(robot=robotName)
+    for arm in ("right", "left"):
+        part = config["body_parts"].get(arm)
+        if part is not None and part["type"] != "OSC_POSE":
+            raise ValueError(
+                f"robot {robotName!r} has a {part['type']} {arm} arm; only "
+                "robots whose arms use OSC_POSE are supported (not the humanoids yet)"
+            )
 
 
 class ScenicRobosuiteEnv(ManipulationEnv):
@@ -159,6 +176,8 @@ class RobosuiteSimulation(Simulation):
         self.env = None
         timestep = 0.05 if timestep is None else timestep  # robosuite's 20 Hz
         _checkTimestep(timestep)
+        for obj in _robotsIn(scene):
+            _checkArmsAreOscPose(obj.robosuiteName)
         super().__init__(scene, timestep=timestep, **kwargs)
 
     def setup(self) -> None:

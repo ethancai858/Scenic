@@ -11,7 +11,8 @@ They need their own implementation, for two reasons:
   every robosuite robot except the humanoids: GR1's default composite
   controller is `WHOLE_BODY_IK` with joint-position arms
   (`robosuite/controllers/config/robots/default_gr1.json`). Humanoids and any
-  other robot whose arms aren't OSC_POSE are not supported yet.
+  other robot whose arms aren't OSC_POSE are not supported yet, and
+  `RobosuiteSimulation` rejects them with a `ValueError`.
 - **Grippers.** GR1 uses the Fourier dexterous hands
   (`robosuite/models/grippers/fourier_hands.py`). They don't fit the
   open/close gripper actions:

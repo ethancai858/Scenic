@@ -245,6 +245,18 @@ def test_timestep_robosuite_cannot_simulate_warns(timestep, suggestion):
         simulator.simulate(scene, maxSteps=1, timestep=timestep)
 
 
+def test_robot_whose_arms_are_not_osc_pose_is_rejected():
+    with pytest.raises(ValueError, match="OSC_POSE"):
+        simulate(
+            """
+            model scenic.simulators.robosuite.model
+            new Table
+            ego = new Robot on (-0.66, 0, 0), with robosuiteName "GR1FixedLowerBody"
+            """,
+            maxSteps=1,
+        )
+
+
 def test_close_gripper_closes_fingers():
     simulation = simulate(
         """
