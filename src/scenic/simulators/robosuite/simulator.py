@@ -79,8 +79,11 @@ def _checkTimestep(timestep: float) -> None:
     above = [t for t in nearby if t > timestep][:1]
     suggestions = " or ".join(f"{t:g}" for t in below + above)
     warnings.warn(
-        f"robosuite is only compatible with timesteps that are multiples of "
-        f"{physics:g} s, such as {suggestions}",
+        f"robosuite runs int(timestep / {physics:g}) physics steps per step, so "
+        f"timestep / {physics:g} must be a whole number in floating point; "
+        f"{timestep:g} / {physics:g} = {timestep / physics!r}, so each step "
+        f"simulates {steps * physics:g} s, not {timestep:g} s. "
+        f"Use e.g. {suggestions}",
         SimulatorInterfaceWarning,
     )
 

@@ -234,9 +234,9 @@ def test_mujoco_time_matches_scenic_time(monkeypatch, timestep):
 @pytest.mark.parametrize(
     "timestep, suggestion",
     [
-        (1 / 30, "such as 0.032 or 0.034"),
-        (0.086, "such as 0.084 or 0.088"),
-        (0.001, "such as 0.002"),
+        (1 / 30, "Use e.g. 0.032 or 0.034"),
+        (0.086, "Use e.g. 0.084 or 0.088"),
+        (0.001, "Use e.g. 0.002"),
     ],
 )
 def test_timestep_robosuite_cannot_simulate_warns(timestep, suggestion):
