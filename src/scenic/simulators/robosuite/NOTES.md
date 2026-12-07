@@ -68,11 +68,18 @@ Measured limits, from runs at 20 Hz unless noted:
 - **A GR1's hands sag up to 1 cm in its first second** and then return to
   their start pose. A move in that time aims from the sagging hand, as OSC_POSE
   would.
-- **No scripted GR1 grasp yet.** A few tries at lifting the cube from above,
-  with the hand's start orientation, stalled short of it; the fingers reach at
-  least 4.5 cm below the grip site, but contact with the table wasn't
-  confirmed. Picking up an object likely needs a hand rotation chosen in the
-  scenario.
+- **A GR1 grasp needs the hand rolled and the table raised.** With the start
+  orientation, the palm reaches 4 cm below and 10 cm ahead of the grip site
+  and lands on the cube, while the thumb stays above it. Rolled -210 deg about
+  the robot's forward axis, the open thumb lies level beside the palm, and
+  `test_scripted_gr1_grasp_lifts_cube` lifts a 4 cm cube 10 cm (10 of 10
+  prototype runs). Rolled, the IK can't bring the hand below about z = 0.92,
+  so that test raises the table top to 0.9 m; at 0.8 m the hand stalls and
+  then drifts. +180 deg settles 5 cm off target where -180 deg doesn't. The
+  grasp was tried only with an axis-aligned cube near (-0.24, -0.315) and the
+  robot facing +x; the thumb clears the cube by about 3 mm.
+- **Scenarios can only turn the hand relative to its last target**, not to a
+  set orientation, and the dexterous hands only fully open or close.
 
 ## Other robots and hands rejected
 

@@ -251,7 +251,10 @@ def test_timestep_robosuite_cannot_simulate_warns(timestep, suggestion):
 @pytest.mark.parametrize(
     "scene, message",
     [
-        ('new Table\nnew Robot on (-0.66, 0, 0), with gripper "FourierRightHand"', "fits only"),
+        (
+            'new Table\nnew Robot on (-0.66, 0, 0), with gripper "FourierRightHand"',
+            "fits only",
+        ),
         ('new Table\nnew Robot on (-0.9, 0, 0), with robosuiteName "SpotWithArm"', "falls over"),
         (
             'new Table\nnew Robot on (0.56, 0, 0)\nnew Robot on (-0.55, 0, 0), with robosuiteName "GR1"',
@@ -534,6 +537,47 @@ def test_scripted_grasp_completes_lift():
     assert simulation.result.records["cubeZ"] > 0.84
 
 
+# GR1's open Fourier thumb sticks out below the palm, so the hand rolls -210
+# deg about the robot's forward axis to lay the thumb level beside the palm,
+# comes straight down with the cube between palm and thumb, and closing pins
+# the cube against the index finger. With the hand rolled, the IK can't bring
+# it below about z = 0.92, so the table is raised 10 cm.
+def test_scripted_gr1_grasp_lifts_cube():
+    simulation = simulate(
+        """
+        model scenic.simulators.robosuite.model
+        tableTop = 0.9
+        behavior RollHand(angle):  # in equal steps of at most 0.5 rad (a command of 1)
+            steps = int(abs(angle) / 0.5) + 1
+            for _ in range(steps):
+                take MoveEndEffectorAction((0, 0, 0), (angle / steps / 0.5, 0, 0), arm="right")
+        behavior PickUp():
+            for _ in range(20):  # let the hands settle from their start-up sag
+                wait
+            do OpenGripper(arm="right")
+            do RollHand(-210 deg)
+            grasp = cube.position + (-0.07, 0.055, 0.016)
+            do MoveEndEffectorTo(grasp + (0, 0, 0.08), tolerance=0.003, arm="right")
+            do MoveEndEffectorTo(grasp, tolerance=0.003, arm="right")
+            do CloseGripper(arm="right")
+            do MoveEndEffectorTo(grasp + (0, 0, 0.1), tolerance=0.005, arm="right")
+            for _ in range(20):
+                wait
+            terminate simulation
+        new Table at (0, 0, tableTop - 0.025)
+        cube = new Box at (Range(-0.25, -0.23), Range(-0.325, -0.305), tableTop + 0.021)
+        ego = new Robot on (-0.55, 0, 0), facing -90 deg, with robosuiteName "GR1",
+            with behavior PickUp
+        record initial cube.position.z as start
+        record final cube.position.z as end
+        """,
+        maxSteps=400,
+    )
+    records = simulation.result.records
+    assert simulation.result.terminationType == TerminationType.terminatedByBehavior
+    assert records["end"] - records["start"] > 0.05
+
+
 def test_scripted_pick_and_place_completes_stack():
     simulation = simulate(
         """
@@ -676,7 +720,8 @@ def test_gr1_hand_turns_about_arm_base_axis():
 _HANDS = [
     ("GR1", "(-0.55, 0, 0), facing -90 deg", "right", 0.9),
     ("PandaDexRH", "(-0.66, 0, 0)", "right", 0.8),
-    ("PandaDexLH", "(-0.66, 0, 0)", "right", 0.8),  # a one-armed robot: its arm is "right"
+    # A one-armed robot, so its arm is "right" though its hand is a left one.
+    ("PandaDexLH", "(-0.66, 0, 0)", "right", 0.8),
 ]
 
 
