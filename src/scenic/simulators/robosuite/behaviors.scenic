@@ -2,16 +2,13 @@
 
 import numpy as np
 
-try:
-    from scenic.simulators.robosuite.actions import *
-except ModuleNotFoundError:
-    pass    # ignore; error will be caught later if user attempts to run a simulation
+from scenic.simulators.robosuite.actions import *
 
 behavior _MoveGripperFully(action):
-    """Repeat a gripper action until the gripper stops moving.
+    """Repeat a gripper action until robosuite's gripper command reaches its limit.
 
-    Robosuite moves a gripper only part of the way per step, so one action
-    does not open or close it.
+    Robosuite moves a gripper's command only part of the way per step, so one
+    action does not open or close it.
     """
     gripper = self.robosuiteObject.gripper[self.robosuiteObject.arms[0]]
     while True:
