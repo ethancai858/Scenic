@@ -78,9 +78,8 @@ def _checkTimestep(timestep: float) -> None:
     above = [t for t in nearby if t > timestep][:1]
     suggestions = " or ".join(f"{t:g}" for t in below + above)
     raise ValueError(
-        f"robosuite would simulate only {steps * physics:g} s of each "
-        f"{timestep:g} s timestep (it runs whole {physics:g} s physics steps); "
-        f"use a timestep such as {suggestions}"
+        f"robosuite is only compatible with timesteps that are multiples of "
+        f"{physics:g} s, such as {suggestions}"
     )
 
 
