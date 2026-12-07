@@ -13,6 +13,10 @@ height (so sizes can be random):
   `Cereal`, `SquareNut`, `RoundNut`;
 * any MJCF object file: `XMLObject` with ``xmlFile`` set.
 
+Robots support the actions and behaviors automatically imported from
+:obj:`scenic.simulators.robosuite.actions` and
+:obj:`scenic.simulators.robosuite.behaviors`.
+
 Robosuite's tasks are rebuilt as Scenic scenarios in examples/robosuite/
 (lift.scenic, stack.scenic), each recording its task's reward, e.g.
 ``record (1 if cube.position.z > 0.84 else 0) as reward``.
@@ -22,13 +26,15 @@ in scenarios using the ``param`` statement or on the command line using the
 :option:`--param` option:
 
 Global Parameters:
-    render (bool): Whether to open robosuite's on-screen viewer. Default True.
+    render (bool): Whether to open robosuite's on-screen viewer. Default true.
 """
 
 from scenic.simulators.robosuite.behaviors import *
 
 try:
-    from scenic.simulators.robosuite.simulator import RobosuiteSimulator
+    from scenic.simulators.robosuite.simulator import RobosuiteSimulator    # for use in scenarios
+    import robosuite.models.objects as _objects
+    import scenic.simulators.robosuite.utils as _utils
 except ModuleNotFoundError:
     # to allow generating static scenes without having robosuite installed
     from scenic.core.simulators import SimulatorInterfaceWarning
@@ -38,11 +44,15 @@ except ModuleNotFoundError:
                   SimulatorInterfaceWarning)
 
     def RobosuiteSimulator(*args, **kwargs):
+        """Dummy simulator to allow compilation without the 'robosuite' package.
+
+        :meta private:
+        """
         raise RuntimeError('the "robosuite" package is required to run simulations '
                            'from this scenario')
 
-param render = True
-simulator RobosuiteSimulator(render=globalParameters.render)
+param render = 1
+simulator RobosuiteSimulator(render=bool(globalParameters.render))
 
 class RobosuiteObject:
     """Abstract class for robosuite objects.
@@ -51,6 +61,8 @@ class RobosuiteObject:
         robosuiteObject (dynamic): Set during simulations to the robosuite
             ``Robot`` for a Robot, or the ``MujocoObject`` for a FreeObject
             (None for the Table).
+        isRobot (bool): Whether this object is a `Robot`. Default false.
+        isTable (bool): Whether this object is the `Table`. Default false.
     """
     robosuiteObject: None
     isRobot: False
@@ -76,7 +88,12 @@ class Robot(RobosuiteObject):
     height: 1.0
 
 class Table(RobosuiteObject):
-    """The table top. Defaults are Lift's table: 0.8 x 0.8 x 0.05 m, top at z = 0.8."""
+    """The table top. Defaults are Lift's table: 0.8 x 0.8 x 0.05 m, top at z = 0.8.
+
+    Properties:
+        friction (tuple): MuJoCo (sliding, torsional, rolling) friction of the
+            table top. Default is Lift's.
+    """
     isTable: True
     width: 0.8
     length: 0.8
@@ -88,7 +105,8 @@ class FreeObject(RobosuiteObject):
     """Abstract class for objects the robots can move (they get a free joint).
 
     The object's Scenic box (position, width, length, height) is its collision
-    geometry's bounding box in MuJoCo.
+    geometry's bounding box in MuJoCo. Primitives take their RGB or RGBA
+    ``color`` (default red); mesh objects keep their own textures.
     """
 
     def robosuiteModel(self, name):
@@ -105,9 +123,8 @@ class Box(FreeObject):
     color: (1, 0, 0, 1)
 
     def robosuiteModel(self, name):
-        from robosuite.models.objects import BoxObject
-        return BoxObject(name=name, rgba=[*self.color, 1][:4],
-                         size=[self.width / 2, self.length / 2, self.height / 2])
+        return _objects.BoxObject(name=name, rgba=[*self.color, 1][:4],
+                                  size=[self.width / 2, self.length / 2, self.height / 2])
 
 class Ball(FreeObject):
     """A ball; its diameter is its width (length and height follow it)."""
@@ -118,8 +135,8 @@ class Ball(FreeObject):
     color: (1, 0, 0, 1)
 
     def robosuiteModel(self, name):
-        from robosuite.models.objects import BallObject
-        return BallObject(name=name, rgba=[*self.color, 1][:4], size=[self.width / 2])
+        return _objects.BallObject(name=name, rgba=[*self.color, 1][:4],
+                                   size=[self.width / 2])
 
 class Cylinder(FreeObject):
     """An upright cylinder; its diameter is its width (length follows it)."""
@@ -130,9 +147,8 @@ class Cylinder(FreeObject):
     color: (1, 0, 0, 1)
 
     def robosuiteModel(self, name):
-        from robosuite.models.objects import CylinderObject
-        return CylinderObject(name=name, rgba=[*self.color, 1][:4],
-                              size=[self.width / 2, self.height / 2])
+        return _objects.CylinderObject(name=name, rgba=[*self.color, 1][:4],
+                                       size=[self.width / 2, self.height / 2])
 
 # Objects from MJCF files
 
@@ -150,13 +166,11 @@ class XMLObject(FreeObject):
 
     def unscaledModel(self, name):
         """The object at the file's own size."""
-        from robosuite.models.objects import MujocoXMLObject
-        return MujocoXMLObject(self.xmlFile, name=name)
+        return _objects.MujocoXMLObject(self.xmlFile, name=name)
 
     def robosuiteModel(self, name):
-        from scenic.simulators.robosuite.utils import collisionBox
         model = self.unscaledModel(name)
-        size, _ = collisionBox(model)
+        size, _ = _utils.collisionBox(model)
         model.set_scale([self.width / size[0], self.length / size[1],
                          self.height / size[2]])
         return model
@@ -173,8 +187,7 @@ class RobosuiteXMLObject(XMLObject):
     robosuiteClass: None
 
     def unscaledModel(self, name):
-        import robosuite.models.objects
-        return getattr(robosuite.models.objects, self.robosuiteClass)(name=name)
+        return getattr(_objects, self.robosuiteClass)(name=name)
 
 class Bottle(RobosuiteXMLObject):
     robosuiteClass: "BottleObject"
