@@ -52,7 +52,7 @@ def test_cube_starts_at_scenic_pose_and_rests_on_table():
         """
         model scenic.simulators.robosuite.model
         new Table
-        new Robot at (-0.56, 0, 0), facing -90 deg
+        new Robot on (-0.56, 0, 0), facing -90 deg
         cube = new Box at (0.1, 0.1, 0.85), facing 30 deg
         record initial cube.position as start
         record final cube.position as end
@@ -122,7 +122,7 @@ def test_free_object_of_random_size_rests_on_table_where_placed(cls, size, rolls
         f"""
         model scenic.simulators.robosuite.model
         new Table
-        new Robot at (-0.56, 0, 0), facing -90 deg
+        new Robot on (-0.56, 0, 0), facing -90 deg
         # 5 mm above the table top, which is at z = 0.8.
         obj = new {cls} {size}, facing 30 deg, on (0.05, -0.05, 0.805)
         record initial (obj.width, obj.length, obj.height) as size
@@ -166,7 +166,8 @@ def test_lift_example_matches_robosuite_lift(monkeypatch):
     base = env.sim.data.body_xpos[
         env.sim.model.body_name2id(env.robots[0].robot_model.root_body)
     ]
-    assert base == pytest.approx(liftBase)
+    # Scenic leaves a 0.05 mm contact gap under objects placed `on` something.
+    assert base == pytest.approx(liftBase, abs=1e-4)
     assert env.model.mujoco_arena.table_offset == pytest.approx((0, 0, 0.8))
     env.close()
 
@@ -194,7 +195,7 @@ def test_end_effector_moves_toward_robot_forward(
             while True:
                 take MoveEndEffectorAction((1, 0, 0))
         new Table
-        ego = new Robot at {position}, facing {facing}, with behavior Forward
+        ego = new Robot on {position}, facing {facing}, with behavior Forward
         """,
         maxSteps=15,
     )
@@ -211,7 +212,7 @@ def test_close_gripper_closes_fingers():
             while True:
                 wait
         new Table
-        ego = new Robot at (-0.56, 0, 0), facing -90 deg, with behavior Grip
+        ego = new Robot on (-0.56, 0, 0), facing -90 deg, with behavior Grip
         """,
         maxSteps=40,
     )
@@ -228,7 +229,7 @@ def test_gripper_command_lasts_one_step():
             while True:
                 wait
         new Table
-        ego = new Robot at (-0.56, 0, 0), facing -90 deg, with behavior GripOnce
+        ego = new Robot on (-0.56, 0, 0), facing -90 deg, with behavior GripOnce
         """,
         maxSteps=20,
     )

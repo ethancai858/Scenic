@@ -1,8 +1,6 @@
 """Conversions between Scenic and robosuite coordinates.
 
-Scenic's world frame is robosuite's world frame: origin on the floor, +z up,
-metres. Table heights differ between robosuite envs (and some have no table),
-so the floor is the only origin that means the same thing in every env.
+Scenic's world frame is robosuite's: origin on the floor, +z up, metres.
 """
 
 import copy

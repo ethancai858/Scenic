@@ -59,8 +59,8 @@ class RobosuiteObject:
 class Robot(RobosuiteObject):
     """A robot, any of robosuite's (``robosuite.ALL_ROBOTS``).
 
-    Its position is where robosuite places the robot's base (on the floor for
-    the default mount), and it faces along its yaw like any Scenic object.
+    Its base is the bottom of its Scenic box, so ``new Robot on (x, y, 0)``
+    stands it on the floor, and it faces along its yaw like any Scenic object.
     Only the base yaw is used; robot bases cannot be pitched or rolled.
 
     Properties:

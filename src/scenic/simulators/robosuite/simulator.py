@@ -3,8 +3,7 @@
 Each simulation builds a new robosuite env from its scene (`ScenicRobosuiteEnv`):
 the Table becomes the arena, Robots are placed where Scenic puts them, and
 every other object is a FreeObject that builds its own robosuite object.
-Every robot arm uses robosuite's OSC_POSE controller. A scenario defines its task's reward in Scenic, e.g.
-``record (cube.position.z > 0.84) as reward``; see examples/robosuite/.
+Every robot arm uses robosuite's OSC_POSE controller.
 
 The interface assumes a valid scene rather than checking it: at least one
 Robot and exactly one unrotated Table.
@@ -44,7 +43,8 @@ def _robotsIn(scene: Scene) -> list[Object]:
 
 
 def _isLoose(obj: Object) -> bool:
-    """Loose objects are the ones Scenic places and tracks (everything but robots and the table)."""
+    """Loose objects move freely, so their state is read back from MuJoCo
+    (everything but robots and the table)."""
     return not (obj.isRobot or obj.isTable)
 
 
@@ -74,8 +74,11 @@ class ScenicRobosuiteEnv(ManipulationEnv):
     def _load_model(self) -> None:
         super()._load_model()  # loads the robots
 
-        for robot, obj in zip(self.robots, _robotsIn(self.scene)):
-            robot.robot_model.set_base_xpos(scenicToRobosuitePosition(obj.position))
+        self.robotFor = dict(zip(_robotsIn(self.scene), self.robots))
+        for obj, robot in self.robotFor.items():
+            # Scenic positions the robot's box center; robosuite, its base.
+            base = obj.position - (0, 0, obj.height / 2)
+            robot.robot_model.set_base_xpos(scenicToRobosuitePosition(base))
             robot.robot_model.set_base_ori([0, 0, scenicToRobosuiteRobotYaw(obj.yaw)])
 
         table = next(obj for obj in self.scene.objects if obj.isTable)
@@ -156,8 +159,7 @@ class RobosuiteSimulation(Simulation):
     def createObjectInSimulator(self, obj: Object) -> None:
         # Robots and the table are already in the env's model.
         if obj.isRobot:
-            # Scene robots and env robots are in the same order.
-            obj.robosuiteObject = self.env.robots[_robotsIn(self.scene).index(obj)]
+            obj.robosuiteObject = self.env.robotFor[obj]
             # This step's commands per robot part ("right", "right_gripper", ...),
             # filled by actions; a part with no command gets robosuite's 0.
             obj._partCommands = {}
@@ -178,11 +180,11 @@ class RobosuiteSimulation(Simulation):
         self.env.sim.forward()
 
     def step(self) -> None:
-        robots = _robotsIn(self.scene)  # in env.robots order
+        robots = self.env.robotFor  # in env.robots order, as env.step expects
         action = np.concatenate(
             [
-                obj.robosuiteObject.create_action_vector(obj._partCommands)
-                for obj in robots
+                robot.create_action_vector(obj._partCommands)
+                for obj, robot in robots.items()
             ]
         )
         for obj in robots:

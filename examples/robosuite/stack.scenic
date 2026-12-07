@@ -6,7 +6,7 @@ table = new Table
 tableTop = table.position.z + table.height / 2
 
 # Stack puts the robot base 0.16 m behind the table's near edge, facing +x.
-ego = new Robot at (-0.16 - table.width / 2, 0, 0), facing -90 deg
+ego = new Robot on (-0.16 - table.width / 2, 0, 0), facing -90 deg
 
 # Stack's cubes: red cubeA (4 cm) goes on green cubeB (5 cm). Each is centered
 # within 8 cm of the table center, 1 cm above the table top, any yaw.
