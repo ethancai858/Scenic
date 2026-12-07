@@ -6,11 +6,12 @@ The interface targets robosuite's single- and two-arm manipulators. The GR1
 humanoids (`GR1`, `GR1FixedLowerBody`, `GR1ArmsOnly`, …) are left out for now.
 They need their own implementation, for two reasons:
 
-- **Arm control.** `simulator.py` (`_oscPoseControllerConfig`) puts every arm
-  on OSC_POSE, which is what the actions in `actions.py` assume. GR1's default
-  composite controller is `WHOLE_BODY_IK` with joint-position arms
-  (`robosuite/controllers/config/robots/default_gr1.json`), and swapping in
-  OSC_POSE arms there hasn't been tested.
+- **Arm control.** `simulator.py` keeps each robot's default controller, and
+  the actions in `actions.py` assume its arms are OSC_POSE. That holds for
+  every robosuite robot except the humanoids: GR1's default composite
+  controller is `WHOLE_BODY_IK` with joint-position arms
+  (`robosuite/controllers/config/robots/default_gr1.json`). Humanoids and any
+  other robot whose arms aren't OSC_POSE are not supported yet.
 - **Grippers.** GR1 uses the Fourier dexterous hands
   (`robosuite/models/grippers/fourier_hands.py`). They don't fit the
   open/close gripper actions:

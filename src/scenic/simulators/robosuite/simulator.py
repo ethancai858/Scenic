@@ -3,7 +3,9 @@
 Each simulation builds a new robosuite env from its scene (`ScenicRobosuiteEnv`):
 the Table becomes the arena, Robots are placed where Scenic puts them, and
 every other object is a FreeObject that builds its own robosuite object.
-Every robot arm uses robosuite's OSC_POSE controller.
+Every robot keeps robosuite's default controller, whose arms are OSC_POSE for
+every robot except the GR1 humanoids. Humanoids and other robots whose arms
+aren't OSC_POSE are not supported yet (see NOTES.md).
 
 The interface assumes a valid scene rather than checking it: at least one
 Robot and exactly one unrotated Table.
@@ -17,10 +19,6 @@ import warnings
 
 import numpy as np
 from robosuite import macros
-from robosuite.controllers import (
-    load_composite_controller_config,
-    load_part_controller_config,
-)
 from robosuite.environments.manipulation.manipulation_env import ManipulationEnv
 from robosuite.models.arenas import TableArena
 from robosuite.models.tasks import ManipulationTask
@@ -83,25 +81,6 @@ def _checkTimestep(timestep: float) -> None:
         f"e.g. {suggestions}",
         SimulatorInterfaceWarning,
     )
-
-
-def _oscPoseControllerConfig(robotName: str) -> dict:
-    """The robot's default controller, with every arm set to OSC_POSE.
-
-    The actions send end-effector pose changes, which only OSC_POSE reads.
-    Unfinished: other arm controllers are not supported, and the GR1
-    humanoids are left out on purpose (see NOTES.md): their default arm
-    controller is not OSC_POSE, and their Fourier hands don't fit the
-    open/close gripper actions.
-    """
-    config = load_composite_controller_config(robot=robotName)
-    for arm in ("right", "left"):
-        if arm in config["body_parts"]:
-            gripper = config["body_parts"][arm]["gripper"]
-            config["body_parts"][arm] = load_part_controller_config(
-                default_controller="OSC_POSE"
-            ) | {"gripper": gripper}
-    return config
 
 
 class ScenicRobosuiteEnv(ManipulationEnv):
@@ -188,9 +167,6 @@ class RobosuiteSimulation(Simulation):
             self.scene,
             robots=[obj.robosuiteName for obj in robots],
             gripper_types=[obj.gripper for obj in robots],
-            controller_configs=[
-                _oscPoseControllerConfig(obj.robosuiteName) for obj in robots
-            ],
             has_renderer=self.render,
             has_offscreen_renderer=False,
             use_camera_obs=False,
