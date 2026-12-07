@@ -129,7 +129,7 @@ class RobosuiteSimulation(Simulation):
     ) -> None:
         self.render = render
         self.env = None
-        timestep = 0.05 if timestep is None else timestep
+        timestep = 0.05 if timestep is None else timestep  # robosuite's 20 Hz
         super().__init__(scene, timestep=timestep, **kwargs)
 
     def setup(self) -> None:
@@ -145,8 +145,7 @@ class RobosuiteSimulation(Simulation):
             has_offscreen_renderer=False,
             use_camera_obs=False,
             control_freq=1 / self.timestep,
-            horizon=10**9,  # Scenic decides when an episode ends
-            ignore_done=True,
+            ignore_done=True,  # Scenic decides when an episode ends
             hard_reset=False,  # the env is built for this scene; don't rebuild it
         )
         self.env.reset()  # robosuite starts every episode with reset()

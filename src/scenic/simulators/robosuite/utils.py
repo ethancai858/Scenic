@@ -17,7 +17,7 @@ def scenicToRobosuitePosition(pos: Vector) -> np.ndarray:
 
 
 def robosuiteToScenicPosition(pos: np.ndarray) -> Vector:
-    return Vector(*pos[:3])
+    return Vector(*pos)
 
 
 def scenicToRobosuiteQuaternion(orientation: Orientation) -> np.ndarray:
