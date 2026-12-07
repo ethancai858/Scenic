@@ -287,13 +287,13 @@ def test_move_end_effector_to_reaches_world_point(position, facing):
     )
 
 
-def test_arm_argument_moves_only_that_arm():
+def test_arm_argument_moves_only_that_arm_and_gripper():
     simulation = simulate(
         """
         model scenic.simulators.robosuite.model
         behavior RaiseLeft():
             while True:
-                take MoveEndEffectorAction((0, 0, 1), arm="left")
+                take MoveEndEffectorAction((0, 0, 1), arm="left"), CloseGripperAction("left")
         new Table
         ego = new Robot on (-0.66, 0, 0), facing -90 deg, with robosuiteName "Baxter",
             with behavior RaiseLeft
@@ -307,6 +307,9 @@ def test_arm_argument_moves_only_that_arm():
     records = simulation.result.records
     assert records["leftEnd"].z - records["leftStart"].z > 0.05
     assert (records["rightEnd"] - records["rightStart"]).norm() < 0.01
+    grippers = simulation.env.robots[0].gripper
+    assert grippers["left"].current_action == pytest.approx([1, -1])  # closed
+    assert grippers["right"].current_action == pytest.approx([0, 0])
 
 
 def test_action_for_missing_arm_is_rejected():
@@ -364,7 +367,8 @@ def test_pick_and_place_completes_stack():
         maxSteps=400,
     )
     assert simulation.result.terminationType == TerminationType.terminatedByBehavior
-    # Stack's success: cubeA (4 cm) resting on cubeB (5 cm), let go of.
-    assert tuple(simulation.result.records["offset"]) == pytest.approx(
-        (0, 0, 0.045), abs=0.005
-    )
+    # Stack's success (examples/robosuite/stack.scenic): cubeA (4 cm) resting
+    # on cubeB (5 cm), its center within 2.5 cm of cubeB's horizontally.
+    offset = simulation.result.records["offset"]
+    assert offset.z == pytest.approx(0.045, abs=0.005)
+    assert (offset.x, offset.y) == pytest.approx((0, 0), abs=0.025)
