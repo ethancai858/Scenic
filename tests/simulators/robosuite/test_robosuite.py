@@ -251,8 +251,7 @@ def test_timestep_robosuite_cannot_simulate_warns(timestep, suggestion):
 @pytest.mark.parametrize(
     "scene, message",
     [
-        ('new Table\nnew Robot on (-0.66, 0, 0), with robosuiteName "GR1FixedLowerBody"', "OSC_POSE"),
-        ('new Table\nnew Robot on (-0.66, 0, 0), with robosuiteName "PandaDexRH"', "Inspire hand"),
+        ('new Table\nnew Robot on (-0.66, 0, 0), with gripper "FourierRightHand"', "fits only"),
         ('new Table\nnew Robot on (-0.9, 0, 0), with robosuiteName "SpotWithArm"', "falls over"),
         (
             'new Table\nnew Robot on (0.56, 0, 0)\nnew Robot on (-0.55, 0, 0), with robosuiteName "GR1"',
@@ -575,12 +574,13 @@ def test_scripted_pick_and_place_completes_stack():
 # The GR1 humanoids' WHOLE_BODY_IK takes absolute hand poses, which the actions
 # compute and hold. GR1 turns its torso to help; GR1ArmsOnly can't, so its
 # reach is shorter.
-def test_idle_gr1_holds_its_hands():
+@pytest.mark.parametrize("robot", ["GR1", "GR1FixedLowerBody"])
+def test_idle_gr1_holds_its_hands(robot):
     simulation = simulate(
-        """
+        f"""
         model scenic.simulators.robosuite.model
         new Table
-        ego = new Robot on (-0.55, 0, 0), facing -90 deg, with robosuiteName "GR1"
+        ego = new Robot on (-0.55, 0, 0), facing -90 deg, with robosuiteName "{robot}"
         record initial endEffectorPosition(ego, "right") as start
         record final endEffectorPosition(ego, "right") as end
         """,
@@ -592,6 +592,7 @@ def test_idle_gr1_holds_its_hands():
 
 
 # The last case turns the robot (robosuite yaw 90 deg) and moves the left arm.
+# GR1FixedLowerBody gets GR1's controller (its own isn't in pip robosuite).
 _FACING_TABLE = "(-0.55, 0, 0), facing -90 deg"
 
 
@@ -600,6 +601,7 @@ _FACING_TABLE = "(-0.55, 0, 0), facing -90 deg"
     [
         ("GR1", _FACING_TABLE, "right", "left", (-0.2, -0.3, 1.0)),
         ("GR1ArmsOnly", _FACING_TABLE, "right", "left", (-0.2, -0.2, 1.0)),
+        ("GR1FixedLowerBody", _FACING_TABLE, "right", "left", (-0.2, -0.3, 1.0)),
         ("GR1", "(0, -0.55, 0), facing 0 deg", "left", "right", (-0.3, -0.2, 1.0)),
     ],
 )
@@ -667,27 +669,35 @@ def test_gr1_hand_turns_about_arm_base_axis():
     assert np.dot(axis / np.linalg.norm(axis), records["armAxis"]) > 0.99
 
 
-# The finger joints range from 0 (straight) to about 1.6 rad; closed on
-# nothing, they stop near 1. With no command the fingers relax open, so the
-# hand must hold its last one.
-@pytest.mark.parametrize(
-    "then, low, high", [("wait", 0.9, 1.6), ('do OpenGripper(arm="right")', 0, 0.1)]
-)
-def test_fourier_hand_holds_its_last_command(then, low, high):
+# Dexterous hands: GR1's Fourier hands and the PandaDex robots' Inspire hands.
+# Their finger joints start at 0 (straight); closed on nothing, the mean bend
+# stops near 1 (Fourier) or 0.88 (Inspire, whose thumb joints stop sooner).
+# With no command the fingers relax open, so the hand must hold its last one.
+_HANDS = [
+    ("GR1", "(-0.55, 0, 0), facing -90 deg", "right", 0.9),
+    ("PandaDexRH", "(-0.66, 0, 0)", "right", 0.8),
+    ("PandaDexLH", "(-0.66, 0, 0)", "right", 0.8),  # a one-armed robot: its arm is "right"
+]
+
+
+@pytest.mark.parametrize("robot, place, arm, closed", _HANDS)
+@pytest.mark.parametrize("then", ["wait", "open"])
+def test_dexterous_hand_holds_its_last_command(robot, place, arm, closed, then):
+    then = f'do OpenGripper(arm="{arm}")' if then == "open" else "wait"
+    low, high = (closed, 1.6) if then == "wait" else (0, 0.1)
     simulation = simulate(
         f"""
         model scenic.simulators.robosuite.model
         behavior Grip():
-            do CloseGripper(arm="right")
+            do CloseGripper(arm="{arm}")
             {then}
             for _ in range(20):
                 wait
             terminate simulation
         def fingers(robot):  # mean bend, leaving out the thumb's rotation
-            return robot.sim.data.qpos[robot._ref_gripper_joint_pos_indexes["right"][1:]].mean()
+            return robot.sim.data.qpos[robot._ref_gripper_joint_pos_indexes["{arm}"][1:]].mean()
         new Table
-        ego = new Robot on (-0.55, 0, 0), facing -90 deg, with robosuiteName "GR1",
-            with behavior Grip
+        ego = new Robot on {place}, with robosuiteName "{robot}", with behavior Grip
         record final fingers(ego.robosuiteObject) as fingers
         """,
         maxSteps=300,

@@ -14,6 +14,7 @@ from typing import TYPE_CHECKING
 import numpy as np
 from robosuite.controllers.composite.composite_controller import WholeBodyIK
 from robosuite.models.grippers.fourier_hands import FourierLeftHand, FourierRightHand
+from robosuite.models.grippers.inspire_hands import InspireLeftHand, InspireRightHand
 import robosuite.utils.transform_utils as T
 
 from scenic.core.simulators import Action
@@ -65,7 +66,7 @@ _MAX_ROTATION = 0.5  # radians
 _IK_BASE = "robot0_base"
 # Hands whose command is a finger pose rather than a nudge: an uncommanded
 # step's 0 lets the fingers relax open, so the simulator repeats the last command.
-_POSE_HANDS = (FourierLeftHand, FourierRightHand)
+_POSE_HANDS = (FourierLeftHand, FourierRightHand, InspireLeftHand, InspireRightHand)
 
 
 def usesIK(robot) -> bool:
@@ -176,9 +177,10 @@ class _GripperAction(RobotAction):
     ``speed`` (0.2 of its range for the Panda) per step toward the command,
     so opening or closing fully takes several steps (the `OpenGripper` and
     `CloseGripper` behaviors). With no gripper action, the gripper holds its
-    last command. The GR1's Fourier hands instead take a finger pose (the
-    signs of the hand's ``grasp_qpos``) and move to it over about a second;
-    the simulator repeats it until the next gripper action.
+    last command. Dexterous hands (GR1's Fourier hands, the PandaDex robots'
+    Inspire hands) instead take a finger pose (the signs of the hand's
+    ``grasp_qpos``) and move to it over about a second; the simulator repeats
+    it until the next gripper action.
 
     Args:
         arm: The arm whose gripper to move; needed only if the robot has

@@ -3,8 +3,9 @@
 Each simulation builds a new robosuite env from its scene (`ScenicRobosuiteEnv`):
 the Table becomes the arena, Robots are placed where Scenic puts them, and
 every other object is a FreeObject that builds its own robosuite object.
-Every robot keeps robosuite's default controller: OSC_POSE arms, or for the
-GR1 humanoids WHOLE_BODY_IK, which must drive the scene's first Robot. Other
+Every robot keeps robosuite's default controller (GR1FixedLowerBody gets
+GR1's, since its own isn't in pip robosuite): OSC_POSE arms, or for the GR1
+humanoids WHOLE_BODY_IK, which must drive the scene's first Robot. Other
 controllers are rejected, as are the robots and hands in `_UNSUPPORTED` (see
 NOTES.md). A scene needs at least one Robot and exactly one unrotated Table.
 """
@@ -86,20 +87,32 @@ def _checkTimestep(timestep: float) -> None:
     )
 
 
-_INSPIRE_HAND = (
-    "its Inspire hand doesn't hold a command, so the gripper actions can't "
-    "open or close it"
+_BORROWED_HAND = (
+    "a dexterous hand fits only the robot it comes with (GR1, PandaDexRH/LH); "
+    "on another robot's wrist its fingers start inside the arm"
 )
 # Robots and grippers the interface can't drive, with why.
 _UNSUPPORTED = {
     "SpotWithArm": "it falls over with its legs uncommanded, in robosuite's own tasks too",
     "SpotArm": "robosuite can't build it",
     "LeggedManipulatorModel": "robosuite can't build it",
-    "PandaDexRH": _INSPIRE_HAND,
-    "PandaDexLH": _INSPIRE_HAND,
-    "InspireRightHand": _INSPIRE_HAND,
-    "InspireLeftHand": _INSPIRE_HAND,
+    "FourierRightHand": _BORROWED_HAND,
+    "FourierLeftHand": _BORROWED_HAND,
+    "InspireRightHand": _BORROWED_HAND,
+    "InspireLeftHand": _BORROWED_HAND,
 }
+
+
+# Robots whose default controller robosuite's pip package lacks (it lives in
+# robosuite.examples), with the robot whose default they get instead.
+_CONTROLLER_OF = {"GR1FixedLowerBody": "GR1"}
+
+
+def _controllerConfig(robotName: str) -> dict:
+    """The composite controller config a robot is built with."""
+    return load_composite_controller_config(
+        robot=_CONTROLLER_OF.get(robotName, robotName)
+    )
 
 
 def _checkScene(scene: Scene) -> None:
@@ -128,7 +141,7 @@ def _checkArmControllers(robotName: str, first: bool) -> None:
     reads robot0's base frame and grip sites whichever robot it drives, so it
     works only for the scene's first Robot.
     """
-    config = load_composite_controller_config(robot=robotName)
+    config = _controllerConfig(robotName)
     if config["type"] == "WHOLE_BODY_IK":
         if not first:
             raise ValueError(
@@ -232,6 +245,7 @@ class RobosuiteSimulation(Simulation):
             self.scene,
             robots=[obj.robosuiteName for obj in robots],
             gripper_types=[obj.gripper for obj in robots],
+            controller_configs=[_controllerConfig(obj.robosuiteName) for obj in robots],
             has_renderer=self.render,
             has_offscreen_renderer=False,
             use_camera_obs=False,

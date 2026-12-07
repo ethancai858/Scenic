@@ -7,16 +7,18 @@ with robosuite, using their default controller configs. Custom robots,
 grippers or controller setups will probably not work without changes: the
 code assumes things those built-in modules happen to share, such as arms named
 `right`/`left` under OSC_POSE (or GR1's WHOLE_BODY_IK), and grippers that
-respond to an open/close sign (or the Fourier hands' `grasp_qpos`).
+respond to an open/close sign (or the dexterous hands' `grasp_qpos`).
 
 ## The GR1 humanoids
 
-`GR1` and `GR1ArmsOnly` are supported. `GR1FloatingBody` has OSC_POSE arms
+`GR1`, `GR1ArmsOnly` and `GR1FixedLowerBody` are supported. `GR1FloatingBody` has OSC_POSE arms
 and goes through the same path as the other robots. It reaches targets, but
 while one hand moves the other strays about 3 cm and stays there (seen once,
-not investigated). `GR1FixedLowerBody` is rejected: its default controller,
+not investigated). `GR1FixedLowerBody`'s default controller,
 `WHOLE_BODY_MINK_IK`, lives in `robosuite.examples`, which the pip package
-doesn't ship.
+doesn't ship, so the simulator gives it GR1's `WHOLE_BODY_IK` config
+(`_CONTROLLER_OF`); robosuite drops the config's legs and base, which it
+lacks.
 
 - **Arm control.** GR1's default controller is `WHOLE_BODY_IK`
   (`robosuite/controllers/config/robots/default_gr1.json`). It takes each
@@ -38,8 +40,9 @@ doesn't ship.
   `base_xpos_offset`), so the simulator raises every robot's base by that
   offset (0 for the others) and `new Robot on (x, y, 0)` stands a GR1 on the
   floor.
-- **Grippers.** The Fourier hands take a finger pose (`SimpleGripController`),
-  not a nudge like the other grippers. With no command the fingers relax open
+- **Grippers.** The Fourier hands, like the PandaDex robots' Inspire hands,
+  take a finger pose (`SimpleGripController`), not a nudge like the other
+  grippers. With no command the fingers relax open
   within about a second. The gripper actions therefore send the signs of the
   hand's `grasp_qpos` (open rotates the thumb across and straightens the
   fingers; close bends them), and the simulator repeats the last one.
@@ -77,12 +80,11 @@ Measured limits, from runs at 20 Hz unless noted:
   works.
 - `SpotArm`, `LeggedManipulatorModel`: in `robosuite.ALL_ROBOTS`, but
   robosuite can't build them (`robosuite.make` raises `KeyError`).
-- `PandaDexRH`, `PandaDexLH`, and the `InspireRightHand`/`InspireLeftHand`
-  grippers: the Inspire hands never update `current_action` and don't hold a
-  command, so the next step's 0 sends the hand back toward neutral. Closing
-  one would need the command re-sent every step, as the simulator now does for
-  the Fourier hands; that hasn't been tried for the Inspire hands.
-- `GR1FixedLowerBody`, as above.
+- The dexterous hands named as a robot's `gripper` (`FourierRightHand`,
+  `FourierLeftHand`, `InspireRightHand`, `InspireLeftHand`). Each fits only
+  the robot it comes with: on a Panda's wrist the fingers start inside the
+  arm, and closing stops at a mean bend of 0.59 instead of about 1. GR1 and
+  `PandaDexRH`/`PandaDexLH` still get their own hands by default.
 
 A scene also needs exactly one Table, unrotated (robosuite's table arena has
 no orientation), and at least one Robot.
