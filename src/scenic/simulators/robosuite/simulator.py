@@ -89,8 +89,10 @@ def _oscPoseControllerConfig(robotName: str) -> dict:
     """The robot's default controller, with every arm set to OSC_POSE.
 
     The actions send end-effector pose changes, which only OSC_POSE reads.
-    Unfinished: other arm controllers are not supported, and robots whose
-    default arm controller is not OSC_POSE (the GR1 humanoids) are untested.
+    Unfinished: other arm controllers are not supported, and the GR1
+    humanoids are left out on purpose (see NOTES.md): their default arm
+    controller is not OSC_POSE, and their Fourier hands don't fit the
+    open/close gripper actions.
     """
     config = load_composite_controller_config(robot=robotName)
     for arm in ("right", "left"):
