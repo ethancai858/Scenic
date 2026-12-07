@@ -85,7 +85,6 @@ class ScenicRobosuiteEnv(ManipulationEnv):
                 table.position + (0, 0, table.height / 2)  # top of the table
             ),
         )
-        arena.set_origin([0, 0, 0])
 
         self.boxes = {
             obj: BoxObject(
@@ -108,7 +107,7 @@ class ScenicRobosuiteEnv(ManipulationEnv):
 
 
 class RobosuiteSimulator(Simulator):
-    """A connection to robosuite.
+    """The robosuite simulator; each simulation builds its own env.
 
     Args:
         render (bool): Whether to open an on-screen viewer.
@@ -150,7 +149,7 @@ class RobosuiteSimulation(Simulation):
             ignore_done=True,
             hard_reset=False,  # the env is built for this scene; don't rebuild it
         )
-        self.env.reset()
+        self.env.reset()  # robosuite starts every episode with reset()
         super().setup()  # calls createObjectInSimulator for each object
 
     def createObjectInSimulator(self, obj: Object) -> None:
