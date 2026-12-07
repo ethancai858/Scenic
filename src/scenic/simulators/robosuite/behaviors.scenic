@@ -47,6 +47,9 @@ behavior MoveEndEffectorTo(target, tolerance=0.001, arm=None):
     blocked or stuck). Tuned on six arms at 10-50 Hz: no reachable target
     tripped either check.
     """
+    if tolerance <= 0:
+        raise ValueError(f"tolerance must be positive, not {tolerance}")
+    target = Vector(*target)  # also accepts robosuite's numpy positions
     maxStep = 0.05  # metres per step at a command of 1 (OSC_POSE's default)
     window = round(3 / simulation().timestep)  # the arm's pace is set in seconds
     closest = []  # closest approach so far, after each step
@@ -58,10 +61,10 @@ behavior MoveEndEffectorTo(target, tolerance=0.001, arm=None):
         closest.append(min(distance, closest[-1]) if closest else distance)
         if distance > closest[-1] + 0.05:
             raise ManipulatorTimeout(
-                f"MoveEndEffectorTo moving away: {distance:.3f} m from the target "
-                f"after getting within {closest[-1]:.3f} m")
+                f"MoveEndEffectorTo moving away: {distance * 1000:.1f} mm from the "
+                f"target after getting within {closest[-1] * 1000:.1f} mm")
         if len(closest) > window and closest[-1] > 0.9 * closest[-1 - window]:
             raise ManipulatorTimeout(
-                f"MoveEndEffectorTo stalled {closest[-1]:.3f} m from the target")
+                f"MoveEndEffectorTo stalled {closest[-1] * 1000:.1f} mm from the target")
         translation = np.clip(worldToArmBase(self, error, arm) / maxStep, -1, 1)
         take MoveEndEffectorAction(translation, arm=arm)

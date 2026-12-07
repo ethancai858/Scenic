@@ -25,9 +25,11 @@ class ManipulatorTimeout(Exception):
 
 def _arm(agent: Object, arm: str | None) -> str:
     """The arm a command is for: ``arm`` if given, else the robot's only arm."""
-    if arm is not None:
-        return arm
     arms = agent.robosuiteObject.arms
+    if arm is not None:
+        if arm not in arms:
+            raise ValueError(f"robot has no arm {arm!r}; its arms are {arms}")
+        return arm
     if len(arms) > 1:
         raise ValueError(f"robot has arms {arms}; say which with arm=")
     return arms[0]

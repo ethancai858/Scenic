@@ -352,6 +352,43 @@ def test_action_without_a_definite_arm_is_rejected(robot, action):
         )
 
 
+def test_move_end_effector_to_accepts_numpy_target():
+    simulation = simulate(
+        """
+        model scenic.simulators.robosuite.model
+        import numpy as np
+        behavior Reach():
+            do MoveEndEffectorTo(np.array([0.05, 0.1, 0.95]))
+            terminate simulation
+        new Table
+        ego = new Robot on (-0.56, 0, 0), facing -90 deg, with behavior Reach
+        record final endEffectorPosition(ego) as reached
+        """,
+        maxSteps=100,
+    )
+    assert tuple(simulation.result.records["reached"]) == pytest.approx(
+        (0.05, 0.1, 0.95), abs=0.001
+    )
+
+
+@pytest.mark.parametrize(
+    "arguments, message",
+    [("tolerance=0", "tolerance must be positive"), ('arm="left"', "no arm 'left'")],
+)
+def test_move_end_effector_to_rejects_bad_arguments(arguments, message):
+    with pytest.raises(ValueError, match=message):
+        simulate(
+            f"""
+            model scenic.simulators.robosuite.model
+            behavior Reach():
+                do MoveEndEffectorTo((0.05, 0.1, 0.95), {arguments})
+            new Table
+            ego = new Robot on (-0.56, 0, 0), facing -90 deg, with behavior Reach
+            """,
+            maxSteps=5,
+        )
+
+
 def test_move_end_effector_to_unreachable_point_times_out():
     with pytest.raises(ManipulatorTimeout):
         simulate(
