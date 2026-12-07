@@ -9,7 +9,7 @@ pytest.importorskip("robosuite")
 
 import scenic
 from scenic.core.errors import InvalidScenarioError
-from scenic.core.simulators import TerminationType
+from scenic.core.simulators import SimulatorInterfaceWarning, TerminationType
 from scenic.simulators.robosuite.actions import ManipulatorTimeout
 from scenic.simulators.robosuite.simulator import RobosuiteSimulation
 from scenic.simulators.robosuite.utils import collisionBox
@@ -239,9 +239,9 @@ def test_mujoco_time_matches_scenic_time(monkeypatch, timestep):
         (0.001, "such as 0.002"),
     ],
 )
-def test_timestep_robosuite_cannot_simulate_is_rejected(timestep, suggestion):
+def test_timestep_robosuite_cannot_simulate_warns(timestep, suggestion):
     scene, simulator = tableAndRobot()
-    with pytest.raises(ValueError, match=suggestion):
+    with pytest.warns(SimulatorInterfaceWarning, match=suggestion):
         simulator.simulate(scene, maxSteps=1, timestep=timestep)
 
 

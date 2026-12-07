@@ -13,6 +13,7 @@ from __future__ import annotations
 
 import math
 from typing import TYPE_CHECKING
+import warnings
 
 import numpy as np
 from robosuite import macros
@@ -24,7 +25,7 @@ from robosuite.environments.manipulation.manipulation_env import ManipulationEnv
 from robosuite.models.arenas import TableArena
 from robosuite.models.tasks import ManipulationTask
 
-from scenic.core.simulators import Simulation, Simulator
+from scenic.core.simulators import Simulation, Simulator, SimulatorInterfaceWarning
 from scenic.core.vectors import Vector
 from scenic.simulators.robosuite.utils import (
     collisionBox,
@@ -60,7 +61,7 @@ def _simulatesExactly(timestep: float) -> bool:
 
 
 def _checkTimestep(timestep: float) -> None:
-    """Reject a timestep robosuite would silently shorten.
+    """Warn about a timestep robosuite would silently shorten.
 
     Robosuite fills each env step with whole physics steps and drops any
     remainder, so Scenic's clock would run ahead of MuJoCo's.
@@ -77,9 +78,10 @@ def _checkTimestep(timestep: float) -> None:
     below = [t for t in nearby if t < timestep][-1:]
     above = [t for t in nearby if t > timestep][:1]
     suggestions = " or ".join(f"{t:g}" for t in below + above)
-    raise ValueError(
+    warnings.warn(
         f"robosuite is only compatible with timesteps that are multiples of "
-        f"{physics:g} s, such as {suggestions}"
+        f"{physics:g} s, such as {suggestions}",
+        SimulatorInterfaceWarning,
     )
 
 
