@@ -77,22 +77,10 @@ def _checkTimestep(timestep: float) -> None:
     below = [t for t in nearby if t < timestep][-1:]
     above = [t for t in nearby if t > timestep][:1]
     suggestions = " or ".join(f"{t:g}" for t in below + above)
-    whole = round(timestep / physics)
-    why = (
-        f" ({timestep:g} s is {whole} physics steps, but floating-point "
-        f"division gives just under {whole}, which int() rounds down)"
-        if math.isclose(whole * physics, timestep)
-        else ""
-    )
     raise ValueError(
-        f"robosuite cannot simulate a timestep of {timestep:g} s exactly. "
-        f"Each Scenic step runs whole physics steps of {physics:g} s "
-        f"(robosuite.macros.SIMULATION_TIMESTEP), and robosuite counts "
-        f"int({timestep:g} / {physics:g}) = {steps} of them, which simulates "
-        f"only {steps * physics:g} s{why}, so MuJoCo would fall behind Scenic's "
-        f"clock every step. Use a timestep robosuite simulates exactly, such "
-        f"as {suggestions} s: simulator.simulate(scene, timestep={(below + above)[0]:g}). "
-        f"Robosuite's default 0.05 s (20 Hz) always works."
+        f"robosuite would simulate only {steps * physics:g} s of each "
+        f"{timestep:g} s timestep (it runs whole {physics:g} s physics steps); "
+        f"use a timestep such as {suggestions}"
     )
 
 

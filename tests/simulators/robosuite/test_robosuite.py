@@ -233,7 +233,11 @@ def test_mujoco_time_matches_scenic_time(monkeypatch, timestep):
 # undercounts; shorter than one physics step.
 @pytest.mark.parametrize(
     "timestep, suggestion",
-    [(1 / 30, "timestep=0.032"), (0.086, "timestep=0.084"), (0.001, "timestep=0.002")],
+    [
+        (1 / 30, "such as 0.032 or 0.034"),
+        (0.086, "such as 0.084 or 0.088"),
+        (0.001, "such as 0.002"),
+    ],
 )
 def test_timestep_robosuite_cannot_simulate_is_rejected(timestep, suggestion):
     scene, simulator = tableAndRobot()
