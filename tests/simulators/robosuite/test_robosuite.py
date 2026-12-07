@@ -205,6 +205,28 @@ def test_end_effector_moves_toward_robot_forward(
     assert np.dot(moved / np.linalg.norm(moved), direction) > 0.95
 
 
+# 1/30 s is not a whole number of robosuite's 0.002 s physics steps, and
+# 0.001 s is shorter than one.
+@pytest.mark.parametrize("timestep", [0.05, 1 / 30, 0.001])
+def test_mujoco_time_matches_scenic_time(monkeypatch, timestep):
+    steps = 30
+    scenario = scenic.scenarioFromString(
+        textwrap.dedent(
+            """
+            model scenic.simulators.robosuite.model
+            new Table
+            new Robot on (-0.56, 0, 0), facing -90 deg
+            """
+        ),
+        params={"render": False},
+    )
+    scene, _ = scenario.generate(maxIterations=100)
+    simulator = scenario.getSimulator()
+    monkeypatch.setattr(RobosuiteSimulation, "destroy", lambda self: None)
+    simulation = simulator.simulate(scene, maxSteps=steps, timestep=timestep)
+    assert simulation.env.sim.data.time == pytest.approx(steps * timestep)
+
+
 def test_close_gripper_closes_fingers():
     simulation = simulate(
         """

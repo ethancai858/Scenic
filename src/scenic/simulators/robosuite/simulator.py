@@ -11,6 +11,7 @@ Robot and exactly one unrotated Table.
 
 from __future__ import annotations
 
+import math
 from typing import TYPE_CHECKING
 
 import numpy as np
@@ -49,7 +50,12 @@ def _isLoose(obj: Object) -> bool:
 
 
 def _oscPoseControllerConfig(robotName: str) -> dict:
-    """The robot's default controller, with every arm set to OSC_POSE."""
+    """The robot's default controller, with every arm set to OSC_POSE.
+
+    The actions send end-effector pose changes, which only OSC_POSE reads.
+    Unfinished: other arm controllers are not supported, and robots whose
+    default arm controller is not OSC_POSE (the GR1 humanoids) are untested.
+    """
     config = load_composite_controller_config(robot=robotName)
     for arm in ("right", "left"):
         if arm in config["body_parts"]:
@@ -106,6 +112,16 @@ class ScenicRobosuiteEnv(ManipulationEnv):
             mujoco_robots=[robot.robot_model for robot in self.robots],
             mujoco_objects=list(self.freeObjects.values()),
         )
+
+    def initialize_time(self, control_freq: float) -> None:
+        super().initialize_time(control_freq)
+        # Robosuite runs int(control / physics timestep) physics steps per
+        # control step, dropping any remainder; shrink the physics timestep so
+        # a whole number of steps, each no longer than robosuite's, fills it.
+        steps = math.ceil(self.control_timestep / self.model_timestep - 1e-9)
+        # One ulp smaller, so float division cannot round int() down a step.
+        self.model_timestep = math.nextafter(self.control_timestep / steps, 0)
+        self.sim.model.opt.timestep = self.model_timestep
 
     def reward(self, action=None) -> float:
         return 0.0  # scenarios record their own reward
