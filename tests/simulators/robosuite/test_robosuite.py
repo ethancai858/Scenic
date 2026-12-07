@@ -8,6 +8,8 @@ import pytest
 pytest.importorskip("robosuite")
 
 import scenic
+from scenic.core.errors import InvalidScenarioError
+from scenic.core.simulators import TerminationType
 from scenic.simulators.robosuite.simulator import RobosuiteSimulation
 from scenic.simulators.robosuite.utils import collisionBox
 
@@ -237,3 +239,110 @@ def test_gripper_command_lasts_one_step():
     # command moves the Panda gripper by its speed, 0.2.
     robot = simulation.env.robots[0]
     assert robot.gripper["right"].current_action == pytest.approx([-0.2, 0.2])
+
+
+# A robot facing 0 deg has its base frame turned 90 deg from the world frame,
+# so these catch a move computed in the wrong frame.
+@pytest.mark.parametrize(
+    "position, facing", [("(-0.56, 0, 0)", "-90 deg"), ("(0, -0.56, 0)", "0 deg")]
+)
+def test_move_end_effector_to_reaches_world_point(position, facing):
+    simulation = simulate(
+        f"""
+        model scenic.simulators.robosuite.model
+        behavior Reach():
+            do MoveEndEffectorTo((0.05, 0.1, 0.95))
+            terminate simulation
+        new Table
+        ego = new Robot on {position}, facing {facing}, with behavior Reach
+        record final endEffectorPosition(ego) as reached
+        """,
+        maxSteps=100,
+    )
+    assert simulation.result.terminationType == TerminationType.terminatedByBehavior
+    assert tuple(simulation.result.records["reached"]) == pytest.approx(
+        (0.05, 0.1, 0.95), abs=0.005
+    )
+
+
+def test_arm_argument_moves_only_that_arm():
+    simulation = simulate(
+        """
+        model scenic.simulators.robosuite.model
+        behavior RaiseLeft():
+            while True:
+                take MoveEndEffectorAction((0, 0, 1), arm="left")
+        new Table
+        ego = new Robot on (-0.66, 0, 0), facing -90 deg, with robosuiteName "Baxter",
+            with behavior RaiseLeft
+        record initial endEffectorPosition(ego, "left") as leftStart
+        record final endEffectorPosition(ego, "left") as leftEnd
+        record initial endEffectorPosition(ego, "right") as rightStart
+        record final endEffectorPosition(ego, "right") as rightEnd
+        """,
+        maxSteps=10,
+    )
+    records = simulation.result.records
+    assert records["leftEnd"].z - records["leftStart"].z > 0.05
+    assert (records["rightEnd"] - records["rightStart"]).norm() < 0.01
+
+
+def test_action_for_missing_arm_is_rejected():
+    with pytest.raises(InvalidScenarioError):
+        simulate(
+            """
+            model scenic.simulators.robosuite.model
+            behavior Grip():
+                take CloseGripperAction(arm="left")
+            new Table
+            ego = new Robot on (-0.56, 0, 0), facing -90 deg, with behavior Grip
+            """,
+            maxSteps=2,
+        )
+
+
+def test_pick_up_completes_lift():
+    # Lift's scene with the robot turned 90 deg; Lift's reward is the cube
+    # 4 cm above the table top.
+    simulation = simulate(
+        """
+        model scenic.simulators.robosuite.model
+        behavior Lift():
+            do PickUp(cube)
+            terminate simulation
+        new Table
+        ego = new Robot on (0, -0.56, 0), facing 0 deg, with behavior Lift
+        cube = new Box at (Range(-0.03, 0.03), Range(-0.03, 0.03), 0.83),
+            facing Range(0, 360) deg
+        record final cube.position.z as cubeZ
+        """,
+        maxSteps=200,
+    )
+    assert simulation.result.terminationType == TerminationType.terminatedByBehavior
+    assert simulation.result.records["cubeZ"] > 0.84
+
+
+def test_pick_and_place_completes_stack():
+    simulation = simulate(
+        """
+        model scenic.simulators.robosuite.model
+        behavior Stack():
+            do PickAndPlace(cubeA, cubeB.position + (0, 0, 0.045))
+            terminate simulation
+        new Table
+        ego = new Robot on (-0.56, 0, 0), facing -90 deg, with behavior Stack
+        cubeA = new Box at (Range(-0.08, 0.08), Range(-0.08, 0.08), 0.83),
+            facing Range(0, 360) deg
+        cubeB = new Box with width 0.05, with length 0.05, with height 0.05,
+            at (Range(-0.08, 0.08), Range(-0.08, 0.08), 0.835),
+            facing Range(0, 360) deg
+        require (distance from cubeA to cubeB) > 0.08
+        record final cubeA.position - cubeB.position as offset
+        """,
+        maxSteps=400,
+    )
+    assert simulation.result.terminationType == TerminationType.terminatedByBehavior
+    # Stack's success: cubeA (4 cm) resting on cubeB (5 cm), let go of.
+    assert tuple(simulation.result.records["offset"]) == pytest.approx(
+        (0, 0, 0.045), abs=0.005
+    )
