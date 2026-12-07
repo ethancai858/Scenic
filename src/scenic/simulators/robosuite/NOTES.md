@@ -35,6 +35,16 @@ lacks.
   command of 1). The rotation turns the last target's orientation, not the
   hand's: the hand's orientation lags while the torso moves, and turning from
   it drifted 11 to 17 degrees over one reach.
+- **IK settings.** Robosuite's IK moves the joints `dq * ik_integration_dt`
+  per solve, and `dq` pulls each joint toward its rest pose by its nullspace
+  weight times its angle. At the default 0.1 that pull is 50 times the torso
+  roll's angle, so the torso flipped every step: the hands sagged 1.5 cm in the
+  first second and wobbled 4 mm at 10 Hz and 13 mm at 5 Hz. The torso's
+  0.02 rad per-solve clip bounded that but left the other hand compensating
+  for torso motion that never came, so it strayed about 2 cm during a reach.
+  `_controllerConfig` sets `ik_integration_dt` to 0.02 and keeps the clips'
+  per-solve sizes (0.4 rad for the arms, the torso's raised to 0.2): hands
+  now hold within 0.1 mm from 2 Hz to 50 Hz, and stray under 1 mm.
 - **First robot only.** Robosuite's IK reads targets in `robot0_base` and
   drives the `gripper0_*` grip sites whichever robot it belongs to
   (`robosuite/utils/ik_utils.py`, `default_gr1.json`'s `ref_name`). A GR1
@@ -55,27 +65,21 @@ lacks.
 
 Measured limits, from runs at 20 Hz unless noted:
 
-- **GR1ArmsOnly reaches only about 10 cm** from its start pose with the
-  hand's orientation fixed: 20 cm forward stalls about 17 mm short. Freeing
-  the orientation didn't help. GR1 uses its torso and reaches further, but not
-  across to the table's centerline from (-0.55, 0).
-- **While one GR1 hand moves, the other strays** up to about 4 cm as the IK
-  turns the torso. It settles back on its target, to under 0.1 mm, within
-  about 2 s of the move ending.
-- **At 10 Hz and below, GR1's hands oscillate** about 4 mm around a held
-  target, so `MoveEndEffectorTo`'s default 1 mm tolerance can stall. They
-  settle at 20 Hz and above.
-- **A GR1's hands sag up to 1 cm in its first second** and then return to
-  their start pose. A move in that time aims from the sagging hand, as OSC_POSE
-  would.
+- **GR1ArmsOnly reaches about 18 cm** from its start pose, with the arm then
+  nearly straight; 20 cm forward stalls 17 mm short, within 1 mm of the best
+  any arm pose gets (a least-squares search from 40 starts, orientation held
+  or free). Reaches near the limit are slow: 18 cm takes about 6.5 s. GR1 uses
+  its torso and reaches further, but not across to the table's centerline
+  from (-0.55, 0).
+
 - **A GR1 grasp needs the hand rolled and the table raised.** With the start
   orientation, the palm reaches 4 cm below and 10 cm ahead of the grip site
   and lands on the cube, while the thumb stays above it. Rolled -210 deg about
   the robot's forward axis, the open thumb lies level beside the palm, and
   `test_scripted_gr1_grasp_lifts_cube` lifts a 4 cm cube 10 cm (10 of 10
   prototype runs). Rolled, the IK can't bring the hand below about z = 0.92,
-  so that test raises the table top to 0.9 m; at 0.8 m the hand stalls and
-  then drifts. +180 deg settles 5 cm off target where -180 deg doesn't. The
+  so that test raises the table top to 0.9 m; at 0.8 m the hand stalls
+  3.5 mm short of the grasp pose, and at 0.85 m 6 mm. +180 deg settles 5 cm off target where -180 deg doesn't. The
   grasp was tried only with an axis-aligned cube near (-0.24, -0.315) and the
   robot facing +x; the thumb clears the cube by about 3 mm.
 - **Scenarios can only turn the hand relative to its last target**, not to a

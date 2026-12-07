@@ -19,9 +19,9 @@ from scenic.simulators.robosuite.utils import collisionBox
 EXAMPLES = os.path.join(os.path.dirname(__file__), "..", "..", "..", "examples")
 
 
-def simulate(code, maxSteps):
+def simulate(code, maxSteps, timestep=None):
     scenario = scenic.scenarioFromString(textwrap.dedent(code), params={"render": False})
-    return run(scenario, maxSteps)
+    return run(scenario, maxSteps, timestep)
 
 
 def simulateExample(name, maxSteps):
@@ -29,11 +29,11 @@ def simulateExample(name, maxSteps):
     return run(scenic.scenarioFromFile(path, params={"render": False}), maxSteps)
 
 
-def run(scenario, maxSteps):
+def run(scenario, maxSteps, timestep=None):
     scene, _ = scenario.generate(maxIterations=100)
     simulator = scenario.getSimulator()
     try:
-        return simulator.simulate(scene, maxSteps=maxSteps)
+        return simulator.simulate(scene, maxSteps=maxSteps, timestep=timestep)
     finally:
         simulator.destroy()
 
@@ -552,7 +552,7 @@ def test_scripted_gr1_grasp_lifts_cube():
             for _ in range(steps):
                 take MoveEndEffectorAction((0, 0, 0), (angle / steps / 0.5, 0, 0), arm="right")
         behavior PickUp():
-            for _ in range(20):  # let the hands settle from their start-up sag
+            for _ in range(20):  # start from rest, as the grasp was tuned
                 wait
             do OpenGripper(arm="right")
             do RollHand(-210 deg)
@@ -618,38 +618,48 @@ def test_scripted_pick_and_place_completes_stack():
 # The GR1 humanoids' WHOLE_BODY_IK takes absolute hand poses, which the actions
 # compute and hold. GR1 turns its torso to help; GR1ArmsOnly can't, so its
 # reach is shorter.
-@pytest.mark.parametrize("robot", ["GR1", "GR1FixedLowerBody"])
-def test_idle_gr1_holds_its_hands(robot):
+# Robosuite's default IK settings made GR1's torso flip every step: hands
+# sagged 1.5 cm in the first second and wobbled 4 mm at 10 Hz, 13 mm at 5 Hz.
+@pytest.mark.parametrize(
+    "robot, timestep",
+    [("GR1", 0.05), ("GR1", 0.1), ("GR1", 0.2), ("GR1FixedLowerBody", 0.05)],
+)
+def test_idle_gr1_holds_its_hands(robot, timestep):
     simulation = simulate(
         f"""
         model scenic.simulators.robosuite.model
         new Table
         ego = new Robot on (-0.55, 0, 0), facing -90 deg, with robosuiteName "{robot}"
-        record initial endEffectorPosition(ego, "right") as start
-        record final endEffectorPosition(ego, "right") as end
+        record endEffectorPosition(ego, "right") as hand
         """,
-        maxSteps=60,
+        maxSteps=round(3 / timestep),
+        timestep=timestep,
     )
-    records = simulation.result.records
-    assert records["start"].z > 1.05  # its pelvis is 0.95 m up, standing on the floor
-    assert (records["end"] - records["start"]).norm() < 0.002
+    hand = [position for _, position in simulation.result.records["hand"]]
+    assert hand[0].z > 1.05  # its pelvis is 0.95 m up, standing on the floor
+    assert max((position - hand[0]).norm() for position in hand) < 0.001
 
 
-# The last case turns the robot (robosuite yaw 90 deg) and moves the left arm.
-# GR1FixedLowerBody gets GR1's controller (its own isn't in pip robosuite).
+# The left-arm case turns the robot (robosuite yaw 90 deg). GR1FixedLowerBody
+# gets GR1's controller (its own isn't in pip robosuite). With robosuite's
+# default IK settings the other hand strayed about 2 cm during a reach.
 _FACING_TABLE = "(-0.55, 0, 0), facing -90 deg"
 
 
 @pytest.mark.parametrize(
-    "robot, place, arm, other, target",
+    "robot, place, arm, other, target, timestep",
     [
-        ("GR1", _FACING_TABLE, "right", "left", (-0.2, -0.3, 1.0)),
-        ("GR1ArmsOnly", _FACING_TABLE, "right", "left", (-0.2, -0.2, 1.0)),
-        ("GR1FixedLowerBody", _FACING_TABLE, "right", "left", (-0.2, -0.3, 1.0)),
-        ("GR1", "(0, -0.55, 0), facing 0 deg", "left", "right", (-0.3, -0.2, 1.0)),
+        ("GR1", _FACING_TABLE, "right", "left", (-0.2, -0.3, 1.0), 0.05),
+        ("GR1", _FACING_TABLE, "right", "left", (-0.2, -0.3, 1.0), 0.1),
+        ("GR1", _FACING_TABLE, "right", "left", (-0.2, -0.3, 1.0), 0.2),
+        ("GR1ArmsOnly", _FACING_TABLE, "right", "left", (-0.2, -0.2, 1.0), 0.05),
+        ("GR1FixedLowerBody", _FACING_TABLE, "right", "left", (-0.2, -0.3, 1.0), 0.05),
+        ("GR1", "(0, -0.55, 0), facing 0 deg", "left", "right", (-0.3, -0.2, 1.0), 0.05),
     ],
 )
-def test_gr1_reaches_world_point_and_other_hand_holds(robot, place, arm, other, target):
+def test_gr1_reaches_world_point_and_other_hand_holds(
+    robot, place, arm, other, target, timestep
+):
     simulation = simulate(
         f"""
         model scenic.simulators.robosuite.model
@@ -660,16 +670,17 @@ def test_gr1_reaches_world_point_and_other_hand_holds(robot, place, arm, other, 
             terminate simulation
         new Table
         ego = new Robot on {place}, with robosuiteName "{robot}", with behavior Reach
-        record initial endEffectorPosition(ego, "{other}") as otherStart
-        record final endEffectorPosition(ego, "{other}") as otherEnd
+        record endEffectorPosition(ego, "{other}") as other
         record final endEffectorPosition(ego, "{arm}") as reached
         """,
-        maxSteps=200,
+        maxSteps=round(10 / timestep),
+        timestep=timestep,
     )
     records = simulation.result.records
+    other = [position for _, position in records["other"]]
     assert simulation.result.terminationType == TerminationType.terminatedByBehavior
     assert tuple(records["reached"]) == pytest.approx(target, abs=0.002)
-    assert (records["otherEnd"] - records["otherStart"]).norm() < 0.002
+    assert max((position - other[0]).norm() for position in other) < 0.002
 
 
 def test_gr1_hand_turns_about_arm_base_axis():
@@ -677,8 +688,6 @@ def test_gr1_hand_turns_about_arm_base_axis():
         """
         model scenic.simulators.robosuite.model
         behavior Turn():
-            # A GR1's hands sag up to 1 cm in its first second; a move meanwhile
-            # aims from the sagging hand, as OSC_POSE would.
             for _ in range(40):
                 wait
             for _ in range(5):

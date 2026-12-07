@@ -111,9 +111,23 @@ _CONTROLLER_OF = {"GR1FixedLowerBody": "GR1"}
 
 def _controllerConfig(robotName: str) -> dict:
     """The composite controller config a robot is built with."""
-    return load_composite_controller_config(
+    config = load_composite_controller_config(
         robot=_CONTROLLER_OF.get(robotName, robotName)
     )
+    if config["type"] == "WHOLE_BODY_IK":
+        # Robosuite's IK moves the joints dq * ik_integration_dt per solve, and
+        # dq pulls each joint toward its rest pose by its nullspace weight times
+        # its angle: at the default 0.1, 50 times the torso roll's angle, so the
+        # torso flips every step (a 4 mm wobble at 10 Hz) unless its 0.02 rad
+        # per-solve clip stops it, and that clip leaves the other hand
+        # compensating for torso motion that never comes (a 2 cm stray). A
+        # smaller dt scales the pull down; the clips keep their per-solve
+        # sizes (0.4 rad for the arms, raised to 0.2 for the torso).
+        ik = config["composite_controller_specific_configs"]
+        ik["ik_integration_dt"] = 0.02
+        ik["ik_max_dq"] = 20.0
+        ik["ik_max_dq_torso"] = 10.0
+    return config
 
 
 def _checkScene(scene: Scene) -> None:
