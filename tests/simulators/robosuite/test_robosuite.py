@@ -301,7 +301,7 @@ def test_move_end_effector_to_reaches_world_point(position, facing):
     )
     assert simulation.result.terminationType == TerminationType.terminatedByBehavior
     assert tuple(simulation.result.records["reached"]) == pytest.approx(
-        (0.05, 0.1, 0.95), abs=0.005
+        (0.05, 0.1, 0.95), abs=0.001
     )
 
 
@@ -358,11 +358,11 @@ def test_move_end_effector_to_unreachable_point_times_out():
             """
             model scenic.simulators.robosuite.model
             behavior Reach():
-                do MoveEndEffectorTo((2, 0, 0.9), maxSteps=20)
+                do MoveEndEffectorTo((2, 0, 0.9))
             new Table
             ego = new Robot on (-0.56, 0, 0), facing -90 deg, with behavior Reach
             """,
-            maxSteps=30,
+            maxSteps=200,
         )
 
 

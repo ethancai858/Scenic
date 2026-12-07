@@ -20,7 +20,7 @@ if TYPE_CHECKING:
 
 
 class ManipulatorTimeout(Exception):
-    """Raised when a move does not arrive within its step limit."""
+    """Raised when a move gives up on reaching its target."""
 
 
 def _arm(agent: Object, arm: str | None) -> str:
