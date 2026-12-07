@@ -62,7 +62,8 @@ behavior MoveEndEffectorTo(target, tolerance=0.001, arm=None):
     if tolerance <= 0:
         raise ValueError(f"tolerance must be positive, not {tolerance}")
     target = Vector(*target)  # also accepts robosuite's numpy positions
-    maxStep = 0.05  # metres the goal is set ahead at a command of 1 (OSC_POSE's default)
+    # Metres the goal is set ahead at a command of 1 (OSC_POSE's default; IK arms too).
+    maxStep = 0.05
     window = round(3 / simulation().timestep)  # the arm's pace is set in seconds
     closest = []  # closest approach so far, after each step
     lastStep = None

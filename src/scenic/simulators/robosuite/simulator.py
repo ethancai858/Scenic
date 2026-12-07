@@ -3,11 +3,10 @@
 Each simulation builds a new robosuite env from its scene (`ScenicRobosuiteEnv`):
 the Table becomes the arena, Robots are placed where Scenic puts them, and
 every other object is a FreeObject that builds its own robosuite object.
-Every robot keeps robosuite's default controller, whose arms are OSC_POSE for
-every robot except the GR1 humanoids. Humanoids and other robots whose arms
-aren't OSC_POSE are rejected: not supported yet (see NOTES.md), as are the
-robots and hands in `_UNSUPPORTED`. A scene needs at least one Robot and
-exactly one unrotated Table.
+Every robot keeps robosuite's default controller: OSC_POSE arms, or for the
+GR1 humanoids WHOLE_BODY_IK, which must drive the scene's first Robot. Other
+controllers are rejected, as are the robots and hands in `_UNSUPPORTED` (see
+NOTES.md). A scene needs at least one Robot and exactly one unrotated Table.
 """
 
 from __future__ import annotations
@@ -25,6 +24,7 @@ from robosuite.models.tasks import ManipulationTask
 
 from scenic.core.simulators import Simulation, Simulator, SimulatorInterfaceWarning
 from scenic.core.vectors import Vector
+from scenic.simulators.robosuite.actions import _endEffectorPose, ikCommand, usesIK
 from scenic.simulators.robosuite.utils import (
     collisionBox,
     robosuiteToScenicOrientation,
@@ -90,7 +90,6 @@ _INSPIRE_HAND = (
     "its Inspire hand doesn't hold a command, so the gripper actions can't "
     "open or close it"
 )
-_FOURIER_HAND = "its Fourier hand doesn't fit the gripper actions (see NOTES.md)"
 # Robots and grippers the interface can't drive, with why.
 _UNSUPPORTED = {
     "SpotWithArm": "it falls over with its legs uncommanded, in robosuite's own tasks too",
@@ -100,8 +99,6 @@ _UNSUPPORTED = {
     "PandaDexLH": _INSPIRE_HAND,
     "InspireRightHand": _INSPIRE_HAND,
     "InspireLeftHand": _INSPIRE_HAND,
-    "FourierRightHand": _FOURIER_HAND,
-    "FourierLeftHand": _FOURIER_HAND,
 }
 
 
@@ -116,26 +113,35 @@ def _checkScene(scene: Scene) -> None:
     robots = _robotsIn(scene)
     if not robots:
         raise ValueError("a robosuite scene needs at least one Robot")
-    for obj in robots:
+    for index, obj in enumerate(robots):
         for name in (obj.robosuiteName, obj.gripper):
             if name in _UNSUPPORTED:
                 raise ValueError(f"{name!r} is not supported: {_UNSUPPORTED[name]}")
-        _checkArmsAreOscPose(obj.robosuiteName)
+        _checkArmControllers(obj.robosuiteName, first=index == 0)
 
 
-def _checkArmsAreOscPose(robotName: str) -> None:
-    """Reject a robot whose default arm controller isn't OSC_POSE.
+def _checkArmControllers(robotName: str, first: bool) -> None:
+    """Reject a robot whose default controller the actions can't drive.
 
-    The actions send end-effector pose changes, which only OSC_POSE reads.
-    Every robosuite robot but the GR1 humanoids passes (see NOTES.md).
+    The actions send end-effector pose changes, which OSC_POSE arms read
+    directly and WHOLE_BODY_IK (the GR1 humanoids) as absolute poses. The IK
+    reads robot0's base frame and grip sites whichever robot it drives, so it
+    works only for the scene's first Robot.
     """
     config = load_composite_controller_config(robot=robotName)
+    if config["type"] == "WHOLE_BODY_IK":
+        if not first:
+            raise ValueError(
+                f"robot {robotName!r} must be the scene's first Robot: its "
+                "WHOLE_BODY_IK controller reads the first robot's base frame"
+            )
+        return
     for arm in ("right", "left"):
         part = config["body_parts"].get(arm)
         if part is not None and part["type"] != "OSC_POSE":
             raise ValueError(
-                f"robot {robotName!r} has a {part['type']} {arm} arm; only "
-                "robots whose arms use OSC_POSE are supported (not the humanoids yet)"
+                f"robot {robotName!r} has a {part['type']} {arm} arm under "
+                f"{config['type']}; only OSC_POSE arms and WHOLE_BODY_IK are supported"
             )
 
 
@@ -155,8 +161,10 @@ class ScenicRobosuiteEnv(ManipulationEnv):
 
         self.robotFor = dict(zip(_robotsIn(self.scene), self.robots))
         for obj, robot in self.robotFor.items():
-            # Scenic positions the robot's box center; robosuite, its base.
-            base = obj.position - (0, 0, obj.height / 2)
+            # Scenic positions the robot's box center; robosuite, its base,
+            # which for the GR1 humanoids is the pelvis, 0.95 m up.
+            baseHeight = robot.robot_model.base_xpos_offset["empty"][2]
+            base = obj.position - (0, 0, obj.height / 2 - baseHeight)
             robot.robot_model.set_base_xpos(scenicToRobosuitePosition(base))
             robot.robot_model.set_base_ori([0, 0, scenicToRobosuiteRobotYaw(obj.yaw)])
 
@@ -232,25 +240,33 @@ class RobosuiteSimulation(Simulation):
             hard_reset=False,  # the env is built for this scene; don't rebuild it
         )
         self.env.reset()  # robosuite starts every episode with reset()
+        # Sent for each part with no command this step; actions update them.
+        self.holdCommands = {robot: self._startHold(robot) for robot in self.env.robots}
+        super().setup()  # calls createObjectInSimulator for each object
+
+    def _startHold(self, robot) -> dict[str, np.ndarray]:
+        """Commands holding a robot's parts that read robosuite's 0 as a target."""
+        if usesIK(robot):
+            # Its arms take absolute poses (and move the torso): hold the hands.
+            return {
+                arm: ikCommand(robot, *_endEffectorPose(robot, arm)) for arm in robot.arms
+            }
         # Parts on absolute joint-position control (Tiago's torso and head)
         # read an uncommanded step's 0 as "go to 0", so hold their start pose.
-        self.holdCommands = {
-            robot: {
-                part: self.env.sim.data.qpos[controller.qpos_index].copy()
-                for part, controller in robot.composite_controller.part_controllers.items()
-                if getattr(controller, "input_type", None) == "absolute"
-            }
-            for robot in self.env.robots
+        return {
+            part: self.env.sim.data.qpos[controller.qpos_index].copy()
+            for part, controller in robot.composite_controller.part_controllers.items()
+            if getattr(controller, "input_type", None) == "absolute"
         }
-        super().setup()  # calls createObjectInSimulator for each object
 
     def createObjectInSimulator(self, obj: Object) -> None:
         # Robots and the table are already in the env's model.
         if obj.isRobot:
             obj.robosuiteObject = self.env.robotFor[obj]
             # This step's commands per robot part ("right", "right_gripper", ...),
-            # filled by actions; a part with no command gets robosuite's 0
-            # (or its hold command, for absolute joint-position parts).
+            # filled by actions; a part with no command gets robosuite's 0, or
+            # its hold command (absolute joint-position parts, IK arms, and
+            # Fourier hands).
             obj._partCommands = {}
             return
         if obj.isTable:

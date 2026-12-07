@@ -8,39 +8,62 @@ grippers or controller setups will probably not work without changes: the
 code assumes things those built-in modules happen to share, such as OSC_POSE
 arms named `right`/`left` and grippers that respond to an open/close sign.
 
-## Unsupported on purpose: the GR1 humanoids
+## The GR1 humanoids
 
-The interface targets robosuite's single- and two-arm manipulators. The GR1
-humanoids (`GR1`, `GR1FixedLowerBody`, `GR1ArmsOnly`, …) are left out for now.
-They need their own implementation, for two reasons:
+`GR1` and `GR1ArmsOnly` are supported. `GR1FloatingBody` has OSC_POSE arms
+and goes through the same path as the other robots. It reaches targets, but
+while one hand moves the other strays about 3 cm and stays there (seen once,
+not investigated). `GR1FixedLowerBody` is rejected: its default controller,
+`WHOLE_BODY_MINK_IK`, lives in `robosuite.examples`, which the pip package
+doesn't ship.
 
-- **Arm control.** `simulator.py` keeps each robot's default controller, and
-  the actions in `actions.py` assume its arms are OSC_POSE. That holds for
-  every robosuite robot except the humanoids: GR1's default composite
-  controller is `WHOLE_BODY_IK` with joint-position arms
-  (`robosuite/controllers/config/robots/default_gr1.json`). Humanoids and any
-  other robot whose arms aren't OSC_POSE are not supported yet, and
-  `RobosuiteSimulation` rejects them with a `ValueError`.
-- **Grippers.** GR1 uses the Fourier dexterous hands
-  (`robosuite/models/grippers/fourier_hands.py`). They don't fit the
-  open/close gripper actions:
-  - `OpenGripper`/`CloseGripper` (`behaviors.scenic`) wait for
-    `gripper.current_action` to stop changing and the finger joints to stop
-    moving. The Fourier hands never update `current_action` and, like the
-    Inspire hands below, probably don't hold a command, so the hand may drift
-    back once the behavior returns. Not run.
-  - `OpenGripperAction` sends -1 to all six degrees of freedom. The hands'
-    `grasp_qpos` keeps the last one at +3 in both the open and closed poses,
-    so all -1 is probably not "open". This comes from reading the code and
-    hasn't been run.
+- **Arm control.** GR1's default controller is `WHOLE_BODY_IK`
+  (`robosuite/controllers/config/robots/default_gr1.json`). It takes each
+  hand's absolute pose in the robot's base frame, and moves the torso and legs
+  as well as the arms to reach it. An uncommanded step's 0 would send both
+  hands to the base, so the simulator holds each arm's last target
+  (`holdCommands`), starting from where the hands start.
+  `MoveEndEffectorAction` keeps OSC_POSE's meaning: the target is the
+  translation ahead of the hand, at OSC_POSE's scale (0.05 m and 0.5 rad for a
+  command of 1). The rotation turns the last target's orientation, not the
+  hand's: the hand's orientation lags while the torso moves, and turning from
+  it drifted 11 to 17 degrees over one reach.
+- **First robot only.** Robosuite's IK reads targets in `robot0_base` and
+  drives the `gripper0_*` grip sites whichever robot it belongs to
+  (`robosuite/utils/ik_utils.py`, `default_gr1.json`'s `ref_name`). A GR1
+  must therefore be the scene's first Robot, and `RobosuiteSimulation`
+  rejects one that isn't. Other robots can follow it.
+- **Base height.** A GR1's base is its pelvis, 0.95 m up (robosuite's
+  `base_xpos_offset`), so the simulator raises every robot's base by that
+  offset (0 for the others) and `new Robot on (x, y, 0)` stands a GR1 on the
+  floor.
+- **Grippers.** The Fourier hands take a finger pose (`SimpleGripController`),
+  not a nudge like the other grippers. With no command the fingers relax open
+  within about a second. The gripper actions therefore send the signs of the
+  hand's `grasp_qpos` (open rotates the thumb across and straightens the
+  fingers; close bends them), and the simulator repeats the last one.
+  `OpenGripper`/`CloseGripper` already wait for the finger joints to stop, so
+  they work unchanged; closing takes about 3 s.
 
-Every other robosuite gripper except the Inspire hands responds only to the
-sign of its command (the plain `RobotiqThreeFingerGripper` also uses its size,
-which only changes speed), so open/close covers them.
+Measured limits, from runs at 20 Hz unless noted:
 
-Supporting GR1 would mean picking its arm controller, telling when a gripper
-has finished moving without relying on `current_action`, and getting per-gripper
-open/close command vectors (for example from `grasp_qpos`).
+- **GR1ArmsOnly reaches only about 10 cm** from its start pose with the
+  hand's orientation fixed: 20 cm forward stalls about 17 mm short. Freeing
+  the orientation didn't help. GR1 uses its torso and reaches further, but not
+  across to the table's centerline from (-0.55, 0).
+- **While one GR1 hand moves, the other strays** up to about 4 cm as the IK
+  turns the torso. It settles back on its target, to under 0.1 mm, within
+  about 2 s of the move ending.
+- **At 10 Hz and below, GR1's hands oscillate** about 4 mm around a held
+  target, so `MoveEndEffectorTo`'s default 1 mm tolerance can stall. They
+  settle at 20 Hz and above.
+- **A GR1's hands sag up to 1 cm in its first second** and then return to
+  their start pose. A move in that time aims from the sagging hand, as OSC_POSE
+  would.
+- **No scripted GR1 grasp yet.** The fingers reach at least 4.5 cm below the
+  grip site and the hand points forward, so a grasp from above presses into
+  the table. Picking up an object needs a hand rotation chosen in the
+  scenario.
 
 ## Other robots and hands rejected
 
@@ -55,8 +78,9 @@ open/close command vectors (for example from `grasp_qpos`).
 - `PandaDexRH`, `PandaDexLH`, and the `InspireRightHand`/`InspireLeftHand`
   grippers: the Inspire hands never update `current_action` and don't hold a
   command, so the next step's 0 sends the hand back toward neutral. Closing
-  one would need the command re-sent every step.
-- The Fourier hands, as above.
+  one would need the command re-sent every step, as the simulator now does for
+  the Fourier hands; that hasn't been tried for the Inspire hands.
+- `GR1FixedLowerBody`, as above.
 
 A scene also needs exactly one Table, unrotated (robosuite's table arena has
 no orientation), and at least one Robot.
