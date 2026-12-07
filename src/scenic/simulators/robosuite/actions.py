@@ -24,6 +24,7 @@ class ManipulatorTimeout(Exception):
 
 
 def _arm(agent: Object, arm: str | None) -> str:
+    """The arm a command is for: ``arm`` if given, else the robot's only arm."""
     if arm is not None:
         return arm
     arms = agent.robosuiteObject.arms
@@ -108,8 +109,12 @@ class _GripperAction(RobotAction):
 
 
 class OpenGripperAction(_GripperAction):
+    """Open a robot's gripper for one step."""
+
     command = -1.0
 
 
 class CloseGripperAction(_GripperAction):
+    """Close a robot's gripper for one step."""
+
     command = 1.0
