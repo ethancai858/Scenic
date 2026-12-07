@@ -46,8 +46,14 @@ class RobosuiteObject:
 
     ``robosuiteName`` is the name robosuite knows the object by: the robot
     type for a Robot, or the task object's name when ``env_name`` is set.
+
+    Properties:
+        robosuiteObject (dynamic): Set during simulations to the robosuite
+            ``Robot`` for a Robot, or the ``MujocoObject`` for any other object
+            (None for the Table).
     """
     robosuiteName: None
+    robosuiteObject: None
     isRobot: False
     isTable: False
 

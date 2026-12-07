@@ -48,7 +48,6 @@ from scenic.simulators.robosuite.utils import (
 )
 
 if TYPE_CHECKING:
-    from robosuite.models.objects import MujocoObject
     from robosuite.robots import Robot as RobosuiteRobot
 
     from scenic.core.object_types import Object
@@ -219,12 +218,16 @@ class RobosuiteSimulation(Simulation):
         if isinstance(self.env, ScenicRobosuiteEnv):
             self.env.scene = self.scene  # read by ScenicRobosuiteEnv._load_model
         self.env.reset()
-        self.mujocoObjects: dict[Object, MujocoObject] = {}
         super().setup()  # calls createObjectInSimulator for each object
 
     def createObjectInSimulator(self, obj: Object) -> None:
-        if not _isLoose(obj):
-            return  # robots and the table are already in the env's model
+        # Robots and the table are already in the env's model.
+        if obj.isRobot:
+            # Scene robots and env robots are in the same order.
+            obj.robosuiteObject = self.env.robots[_robotsIn(self.scene).index(obj)]
+            return
+        if obj.isTable:
+            return
 
         if isinstance(self.env, ScenicRobosuiteEnv):
             mujocoObject = self.env.boxes[obj]
@@ -232,7 +235,7 @@ class RobosuiteSimulation(Simulation):
             mujocoObject = next(
                 o for o in self.env.model.mujoco_objects if o.name == obj.robosuiteName
             )
-        self.mujocoObjects[obj] = mujocoObject
+        obj.robosuiteObject = mujocoObject
 
         qpos = np.concatenate(
             [
@@ -242,10 +245,6 @@ class RobosuiteSimulation(Simulation):
         )
         self.env.sim.data.set_joint_qpos(mujocoObject.joints[0], qpos)
         self.env.sim.forward()
-
-    def robotFor(self, obj: Object) -> RobosuiteRobot:
-        """The robosuite robot for a Scenic Robot (they are in the same order)."""
-        return self.env.robots[_robotsIn(self.scene).index(obj)]
 
     def step(self) -> None:
         action = np.concatenate(
@@ -269,7 +268,7 @@ class RobosuiteSimulation(Simulation):
             return {prop: getattr(obj, prop) for prop in properties}
 
         data = self.env.sim.data
-        body = self.mujocoObjects[obj].root_body
+        body = obj.robosuiteObject.root_body
         orientation = robosuiteToScenicOrientation(data.get_body_xquat(body))
         yaw, pitch, roll = obj.parentOrientation.localAnglesFor(orientation)
         velocity = robosuiteToScenicPosition(data.get_body_xvelp(body))
