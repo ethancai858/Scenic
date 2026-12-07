@@ -1,9 +1,8 @@
 """Actions for agents in the robosuite model.
 
 Every arm uses robosuite's OSC_POSE controller with delta input, and every
-command lasts one step. Actions act on the robot's first arm unless given
-``arm``, one of the robot's ``robosuiteObject.arms`` (``"right"``, or
-``"left"`` on a bimanual robot).
+command lasts one step. ``arm`` names one of the robot's
+``robosuiteObject.arms``; it may be left out only for a one-armed robot.
 """
 
 from __future__ import annotations
@@ -20,8 +19,17 @@ if TYPE_CHECKING:
     from scenic.simulators.robosuite.simulator import RobosuiteSimulation
 
 
+class ManipulatorTimeout(Exception):
+    """Raised when a move does not arrive within its step limit."""
+
+
 def _arm(agent: Object, arm: str | None) -> str:
-    return agent.robosuiteObject.arms[0] if arm is None else arm
+    if arm is not None:
+        return arm
+    arms = agent.robosuiteObject.arms
+    if len(arms) > 1:
+        raise ValueError(f"robot has arms {arms}; say which with arm=")
+    return arms[0]
 
 
 def endEffectorPosition(agent: Object, arm: str | None = None) -> Vector:
@@ -48,9 +56,10 @@ class RobotAction(Action):
         self.arm = arm
 
     def canBeTakenBy(self, agent: Object) -> bool:
-        return agent.isRobot and (
-            self.arm is None or self.arm in agent.robosuiteObject.arms
-        )
+        if not agent.isRobot:
+            return False
+        arms = agent.robosuiteObject.arms
+        return self.arm in arms if self.arm is not None else len(arms) == 1
 
 
 class MoveEndEffectorAction(RobotAction):
@@ -62,7 +71,7 @@ class MoveEndEffectorAction(RobotAction):
             per step by default. Larger values are clipped.
         rotation: axis-angle (ax, ay, az) in the arm's base frame, each in
             [-1, 1]; 1 is 0.5 rad per step by default.
-        arm: The arm to move; the robot's first by default.
+        arm: The arm to move; needed only if the robot has more than one.
     """
 
     def __init__(
@@ -86,7 +95,8 @@ class _GripperAction(RobotAction):
     last command.
 
     Args:
-        arm: The arm whose gripper to move; the robot's first by default.
+        arm: The arm whose gripper to move; needed only if the robot has
+            more than one.
     """
 
     command = None  # robosuite's gripper input: 1 closes, -1 opens

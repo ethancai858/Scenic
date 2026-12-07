@@ -10,6 +10,7 @@ pytest.importorskip("robosuite")
 import scenic
 from scenic.core.errors import InvalidScenarioError
 from scenic.core.simulators import TerminationType
+from scenic.simulators.robosuite.actions import ManipulatorTimeout
 from scenic.simulators.robosuite.simulator import RobosuiteSimulation
 from scenic.simulators.robosuite.utils import collisionBox
 
@@ -312,28 +313,59 @@ def test_arm_argument_moves_only_that_arm_and_gripper():
     assert grippers["right"].current_action == pytest.approx([0, 0])
 
 
-def test_action_for_missing_arm_is_rejected():
+@pytest.mark.parametrize(
+    "robot, action",
+    [
+        ("", 'CloseGripperAction(arm="left")'),  # the Panda has only a right arm
+        (', with robosuiteName "Baxter"', "CloseGripperAction()"),  # which arm?
+    ],
+)
+def test_action_without_a_definite_arm_is_rejected(robot, action):
     with pytest.raises(InvalidScenarioError):
         simulate(
-            """
+            f"""
             model scenic.simulators.robosuite.model
             behavior Grip():
-                take CloseGripperAction(arm="left")
+                take {action}
             new Table
-            ego = new Robot on (-0.56, 0, 0), facing -90 deg, with behavior Grip
+            ego = new Robot on (-0.66, 0, 0), facing -90 deg{robot},
+                with behavior Grip
             """,
             maxSteps=2,
         )
 
 
-def test_pick_up_completes_lift():
+def test_move_end_effector_to_unreachable_point_times_out():
+    with pytest.raises(ManipulatorTimeout):
+        simulate(
+            """
+            model scenic.simulators.robosuite.model
+            behavior Reach():
+                do MoveEndEffectorTo((2, 0, 0.9), maxSteps=20)
+            new Table
+            ego = new Robot on (-0.56, 0, 0), facing -90 deg, with behavior Reach
+            """,
+            maxSteps=30,
+        )
+
+
+# The two task tests compose the primitives the way a scenario would: grasp
+# the cube at its center from 10 cm above, as a person would script it.
+
+
+def test_scripted_grasp_completes_lift():
     # Lift's scene with the robot turned 90 deg; Lift's reward is the cube
     # 4 cm above the table top.
     simulation = simulate(
         """
         model scenic.simulators.robosuite.model
         behavior Lift():
-            do PickUp(cube)
+            grasp = cube.position
+            do OpenGripper()
+            do MoveEndEffectorTo(grasp + (0, 0, 0.1))
+            do MoveEndEffectorTo(grasp)
+            do CloseGripper()
+            do MoveEndEffectorTo(grasp + (0, 0, 0.1))
             terminate simulation
         new Table
         ego = new Robot on (0, -0.56, 0), facing 0 deg, with behavior Lift
@@ -347,12 +379,22 @@ def test_pick_up_completes_lift():
     assert simulation.result.records["cubeZ"] > 0.84
 
 
-def test_pick_and_place_completes_stack():
+def test_scripted_pick_and_place_completes_stack():
     simulation = simulate(
         """
         model scenic.simulators.robosuite.model
         behavior Stack():
-            do PickAndPlace(cubeA, cubeB.position + (0, 0, 0.045))
+            grasp = cubeA.position
+            release = cubeB.position + (0, 0, 0.045)  # cubeA's center on cubeB
+            do OpenGripper()
+            do MoveEndEffectorTo(grasp + (0, 0, 0.1))
+            do MoveEndEffectorTo(grasp)
+            do CloseGripper()
+            do MoveEndEffectorTo(grasp + (0, 0, 0.1))
+            do MoveEndEffectorTo(release + (0, 0, 0.1))
+            do MoveEndEffectorTo(release)
+            do OpenGripper()
+            do MoveEndEffectorTo(release + (0, 0, 0.1))
             terminate simulation
         new Table
         ego = new Robot on (-0.56, 0, 0), facing -90 deg, with behavior Stack
