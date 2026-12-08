@@ -8,17 +8,13 @@ only for a one-armed robot.
 
 from __future__ import annotations
 
-from typing import TYPE_CHECKING
-
 import numpy as np
 from robosuite.models.grippers.inspire_hands import InspireLeftHand, InspireRightHand
 
+from scenic.core.object_types import Object
 from scenic.core.simulators import Action
 from scenic.core.vectors import Vector
-
-if TYPE_CHECKING:
-    from scenic.core.object_types import Object
-    from scenic.simulators.robosuite.simulator import RobosuiteSimulation
+from scenic.simulators.robosuite.simulator import RobosuiteSimulation
 
 
 class ManipulatorTimeout(Exception):

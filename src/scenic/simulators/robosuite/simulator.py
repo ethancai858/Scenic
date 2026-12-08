@@ -13,7 +13,6 @@ from __future__ import annotations
 
 import math
 import time
-from typing import TYPE_CHECKING
 import warnings
 
 import numpy as np
@@ -23,6 +22,8 @@ from robosuite.environments.manipulation.manipulation_env import ManipulationEnv
 from robosuite.models.arenas import TableArena
 from robosuite.models.tasks import ManipulationTask
 
+from scenic.core.object_types import Object
+from scenic.core.scenarios import Scene
 from scenic.core.simulators import Simulation, Simulator, SimulatorInterfaceWarning
 from scenic.core.vectors import Vector
 from scenic.simulators.robosuite.utils import (
@@ -33,10 +34,6 @@ from scenic.simulators.robosuite.utils import (
     scenicToRobosuiteQuaternion,
     scenicToRobosuiteRobotYaw,
 )
-
-if TYPE_CHECKING:
-    from scenic.core.object_types import Object
-    from scenic.core.scenarios import Scene
 
 
 def _robotsIn(scene: Scene) -> list[Object]:
