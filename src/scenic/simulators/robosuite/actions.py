@@ -2,6 +2,18 @@
 
 Arms use robosuite's OSC_POSE controller with delta input, and every command
 lasts one step.
+
+A part no action commands this step is not steered. An arm holds up its own
+weight, but robosuite sets a delta goal from the hand's measured pose, so
+any other load (a held object, a push) moves it, and it stays where it was
+pushed: 1 N, about a 100 g object, moved a Panda's hand 2.7 mm in 2 s, and
+the offset grows for as long as the load stays. This follows robosuite's
+design, where a policy or operator commands every arm every step and
+corrects it. A behavior that needs a loaded arm to stay put keeps
+commanding it, as `MoveEndEffectorTo` does until it returns. A torso or head
+on absolute joint-position control (Tiago's) is held at its start pose, as
+robosuite's teleop does, and a gripper holds its last command.
+
 ``arm`` names one of the robot's ``robosuiteObject.arms``; it may be left out
 only for a one-armed robot.
 """
