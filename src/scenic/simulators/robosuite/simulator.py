@@ -94,8 +94,6 @@ _FOURIER_HAND = "it comes only with the GR1 humanoids, which aren't supported"
 # Robots and grippers the interface can't drive, with why.
 _UNSUPPORTED = {
     "SpotWithArm": "it falls over with its legs uncommanded, in robosuite's own tasks too",
-    "SpotArm": "it is only the arm the Spot robots mount, not a whole robot",
-    "LeggedManipulatorModel": "it is the GR1 models' base class, not a robot",
     "GR1": _GR1,
     "GR1ArmsOnly": _GR1,
     "GR1FixedLowerBody": _GR1,

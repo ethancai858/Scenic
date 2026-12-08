@@ -65,7 +65,8 @@ class RobosuiteObject:
     isTable: False
 
 class Robot(RobosuiteObject):
-    """A robot, any of robosuite's (``robosuite.ALL_ROBOTS``) but those NOTES.md
+    """A robot, any that ``robosuite.make`` builds
+    (``robosuite.robots.ROBOT_CLASS_MAPPING``) but those NOTES.md
     lists as unsupported, which are rejected.
 
     Its shape is its exact collision geometry in its start pose, arms and

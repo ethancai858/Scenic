@@ -17,10 +17,10 @@ import bz2
 
 import mujoco
 import numpy as np
-import robosuite
 from robosuite.environments.manipulation.manipulation_env import ManipulationEnv
 from robosuite.models.arenas import EmptyArena
 from robosuite.models.tasks import ManipulationTask
+from robosuite.robots import ROBOT_CLASS_MAPPING
 from scipy.optimize import linprog
 from scipy.spatial import ConvexHull, HalfspaceIntersection
 import trimesh
@@ -47,7 +47,7 @@ class _RobotOnlyEnv(ManipulationEnv):
 
 
 def supportedRobots() -> list[str]:
-    return sorted(name for name in robosuite.ALL_ROBOTS if name not in _UNSUPPORTED)
+    return sorted(name for name in ROBOT_CLASS_MAPPING if name not in _UNSUPPORTED)
 
 
 def _unitSphere() -> np.ndarray:
