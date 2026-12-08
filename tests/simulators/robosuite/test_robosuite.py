@@ -72,6 +72,30 @@ def test_cube_starts_at_scenic_pose_and_rests_on_table():
     assert records["yaw"] == pytest.approx(math.radians(30), abs=1e-3)
 
 
+def test_env_reset_returns_cube_to_its_scenic_pose(monkeypatch):
+    afterReset = {}
+    destroy = RobosuiteSimulation.destroy
+
+    def resetThenDestroy(self):
+        self.env.reset()
+        (cube,) = [obj for obj in self.objects if not (obj.isRobot or obj.isTable)]
+        afterReset.update(self.getProperties(cube, {"position", "yaw"}))
+        destroy(self)
+
+    monkeypatch.setattr(RobosuiteSimulation, "destroy", resetThenDestroy)
+    simulate(
+        """
+        model scenic.simulators.robosuite.model
+        new Table
+        new Robot at robotPositionFor((-0.56, 0, 0), -90 deg), facing -90 deg
+        new Box at (0.1, 0.1, 0.85), facing 30 deg
+        """,
+        maxSteps=20,  # long enough for the cube to fall onto the table
+    )
+    assert tuple(afterReset["position"]) == pytest.approx((0.1, 0.1, 0.85))
+    assert afterReset["yaw"] == pytest.approx(math.radians(30))
+
+
 # Sizes are random and uneven, about 0.7-1.3 times each class's default.
 # Uniformly scaled classes (Ball, RoundNut) take only a width.
 @pytest.mark.parametrize(

@@ -21,6 +21,7 @@ from robosuite.controllers import load_composite_controller_config
 from robosuite.environments.manipulation.manipulation_env import ManipulationEnv
 from robosuite.models.arenas import TableArena
 from robosuite.models.tasks import ManipulationTask
+from robosuite.utils.mjcf_utils import array_to_string
 
 from scenic.core.object_types import Object
 from scenic.core.scenarios import Scene
@@ -142,7 +143,9 @@ class ScenicRobosuiteEnv(ManipulationEnv):
     """A robosuite env whose model is built from a Scenic scene.
 
     Robosuite builds the MuJoCo model in ``_load_model``, which the env's
-    constructor calls; robosuite's own tasks override it the same way.
+    constructor calls; robosuite's own tasks override it the same way. Every
+    object's starting pose goes into the model, so ``reset()`` returns the
+    env to the scene.
     """
 
     def __init__(self, scene: Scene, **kwargs) -> None:
@@ -178,6 +181,12 @@ class ScenicRobosuiteEnv(ManipulationEnv):
             obj: Vector(*collisionBox(model)[1])
             for obj, model in self.freeObjects.items()
         }
+        # A free joint starts, and resets, at its body's pose in the model.
+        for obj, model in self.freeObjects.items():
+            center = self.boxCenters[obj].rotatedBy(obj.orientation)
+            root = model.get_obj()
+            root.set("pos", array_to_string(scenicToRobosuitePosition(obj.position - center)))
+            root.set("quat", array_to_string(scenicToRobosuiteQuaternion(obj.orientation)))
 
         self.model = ManipulationTask(
             mujoco_arena=arena,
@@ -259,7 +268,7 @@ class RobosuiteSimulation(Simulation):
         super().setup()  # calls createObjectInSimulator for each object
 
     def createObjectInSimulator(self, obj: Object) -> None:
-        # Robots and the table are already in the env's model.
+        # Every object is already in the env's model, in its starting pose.
         if obj.isRobot:
             obj.robosuiteObject = self.env.robotFor[obj]
             # This step's commands per robot part ("right", "right_gripper", ...),
@@ -267,21 +276,8 @@ class RobosuiteSimulation(Simulation):
             # its hold command (absolute joint-position parts and dexterous
             # hands).
             obj._partCommands = {}
-            return
-        if obj.isTable:
-            return
-
-        model = self.env.freeObjects[obj]
-        obj.robosuiteObject = model
-        center = self.env.boxCenters[obj].rotatedBy(obj.orientation)
-        qpos = np.concatenate(
-            [
-                scenicToRobosuitePosition(obj.position - center),
-                scenicToRobosuiteQuaternion(obj.orientation),
-            ]
-        )
-        self.env.sim.data.set_joint_qpos(model.joints[0], qpos)
-        self.env.sim.forward()
+        elif _isLoose(obj):
+            obj.robosuiteObject = self.env.freeObjects[obj]
 
     def step(self) -> None:
         start = time.monotonic()
