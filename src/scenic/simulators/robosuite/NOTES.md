@@ -100,8 +100,11 @@ The last version with GR1 support is commit d18333fc.
 - `SpotWithArm`: with its legs uncommanded it falls over, base height 0.48 m
   to 0.12 m in 40 steps, in robosuite's own Lift too. `SpotWithArmFloating`
   works.
-- `SpotArm`, `LeggedManipulatorModel`: in `robosuite.ALL_ROBOTS`, but
-  robosuite can't build them (`robosuite.make` raises `KeyError`).
+- `SpotArm`, `LeggedManipulatorModel`: in `robosuite.ALL_ROBOTS`, which
+  lists every registered robot model class, but not robots: `SpotArm` is the
+  arm the Spot robots mount, `LeggedManipulatorModel` the GR1 models' base
+  class. Neither is in `ROBOT_CLASS_MAPPING`, so `robosuite.make` raises
+  `KeyError`.
 - The GR1 humanoids and their Fourier hands (above).
 - The Inspire hands named as a robot's `gripper` (`InspireRightHand`,
   `InspireLeftHand`). They fit only the robots they come with: on a Panda's
