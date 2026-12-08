@@ -138,6 +138,17 @@ def _checkArmsAreOscPose(robotName: str) -> None:
             )
 
 
+def _controllerConfig(robotName: str) -> dict:
+    """The robot's default controller config, with every joint-position torso
+    and head on absolute input (NOTES.md, "Uncommanded parts")."""
+    config = load_composite_controller_config(robot=robotName)
+    for part in ("torso", "head"):
+        partConfig = config["body_parts"].get(part)
+        if partConfig is not None and partConfig["type"] == "JOINT_POSITION":
+            partConfig["input_type"] = "absolute"
+    return config
+
+
 class ScenicRobosuiteEnv(ManipulationEnv):
     """A robosuite env whose model is built from a Scenic scene.
 
@@ -250,6 +261,7 @@ class RobosuiteSimulation(Simulation):
             self.scene,
             robots=[obj.robosuiteName for obj in robots],
             gripper_types=[obj.gripper for obj in robots],
+            controller_configs=[_controllerConfig(obj.robosuiteName) for obj in robots],
             has_renderer=self.render,
             has_offscreen_renderer=False,
             use_camera_obs=False,
@@ -259,13 +271,10 @@ class RobosuiteSimulation(Simulation):
         )
         self.env.reset()  # robosuite starts every episode with reset()
         # The command each part gets on a step no action commands it. For most
-        # parts that is robosuite's 0 ("don't move"), but a part on absolute
-        # joint-position control (Tiago's torso and head) reads 0 as "go to
-        # joint angle 0", so it keeps resending its start goal, as robosuite's
-        # teleop does for the torso (Device.get_torso_action). Delta input
-        # would not do: its goal is the measured pose plus the delta, so the
-        # arms' reaction drags the torso (the other hand strayed 12 cm in one
-        # reach). Dexterous-hand actions add entries.
+        # parts that is robosuite's 0 ("don't move"), but a torso or head on
+        # absolute joint-position input reads 0 as "go to joint angle 0", so it
+        # keeps resending its start goal, as robosuite's teleop does for the
+        # torso (Device.get_torso_action). Dexterous-hand actions add entries.
         self.holdCommands = {
             robot: {
                 part: controller.goal_qpos.copy()  # reset() set it to the start pose
