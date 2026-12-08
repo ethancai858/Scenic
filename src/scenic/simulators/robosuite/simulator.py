@@ -145,6 +145,13 @@ class ScenicRobosuiteEnv(ManipulationEnv):
     constructor calls; robosuite's own tasks override it the same way. Every
     object's starting pose goes into the model, so ``reset()`` returns the
     env to the scene.
+
+    Objects go into the env here, not one at a time in
+    `RobosuiteSimulation.createObjectInSimulator` as in other interfaces,
+    because MuJoCo compiles the model once: a body can't be added to it
+    afterwards without rebuilding the env. So the whole scene is built before
+    Scenic's per-object hook runs, and that hook only attaches the handles
+    kept here (``robotFor``, ``freeObjects``) to the Scenic objects.
     """
 
     def __init__(self, scene: Scene, **kwargs) -> None:
@@ -272,6 +279,9 @@ class RobosuiteSimulation(Simulation):
 
     def createObjectInSimulator(self, obj: Object) -> None:
         # Every object is already in the env's model, in its starting pose.
+        # Only the attributes are set here: Scenic proxies obj just before this
+        # call, so they land on this simulation's copy. Set in the env, they
+        # would stay on the scene's objects after the env closes.
         if obj.isRobot:
             obj.robosuiteObject = self.env.robotFor[obj]
             # This step's commands per robot part ("right", "right_gripper", ...),
