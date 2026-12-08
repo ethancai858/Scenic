@@ -99,11 +99,17 @@ fingers; close bends them), and the simulator repeats the last one.
 `OpenGripper`/`CloseGripper` already wait for the finger joints to stop, so
 they work unchanged. The hands only fully open or close.
 
-## The GR1 humanoids: not supported
+## Humanoids: left out by design
 
-`GR1`, `GR1ArmsOnly`, `GR1FixedLowerBody` and `GR1FloatingBody` are rejected,
-with their Fourier hands. Each needed its own workaround to behave like the
-other robots, and together they made a large share of the interface's code:
+Leaving out humanoids is a deliberate design choice, not a gap waiting to be
+filled. robosuite's only humanoids are the GR1s: `GR1`, `GR1ArmsOnly`,
+`GR1FixedLowerBody` and `GR1FloatingBody`. They are rejected, along with
+their Fourier hands. The interface once supported them, but each variant
+needed its own workaround to behave like the other robots, and together the
+workarounds made up a large share of the interface's code. Leaving them out
+keeps the interface small. Every other robot drives its arms through
+OSC_POSE, so the actions stay simple. Revisit this only if a scenario needs a
+humanoid. The workarounds were:
 
 - **Arm control.** All but `GR1FloatingBody` drive their arms with
   `WHOLE_BODY_IK`, which takes each hand's absolute pose, not OSC_POSE's
@@ -138,7 +144,7 @@ The last version with GR1 support is commit d18333fc.
 - `SpotWithArm`: with its legs uncommanded it falls over, base height 0.48 m
   to 0.12 m in 40 steps, in robosuite's own Lift too. `SpotWithArmFloating`
   works.
-- The GR1 humanoids and their Fourier hands (above).
+- The GR1 humanoids and their Fourier hands, left out by design (above).
 - The Inspire hands named as a robot's `gripper` (`InspireRightHand`,
   `InspireLeftHand`). They fit only the robots they come with: on a Panda's
   wrist the fingers start inside the arm, and closing stops at a mean bend
@@ -147,3 +153,12 @@ The last version with GR1 support is commit d18333fc.
 
 A scene also needs exactly one Table, unrotated (robosuite's table arena has
 no orientation), and at least one Robot.
+
+## Future work: dexterous hands
+
+- **Inspire hands on other robots.** `InspireRightHand` and `InspireLeftHand`
+  are rejected as a `gripper` on any robot except their own PandaDex robot
+  (see above). To support them, the hand has to be mounted so the fingers
+  start clear of the wrist, and closing has to reach a full bend.
+- **Partial grasps.** The Inspire hands can only open or close fully. Finger
+  poses between the two, or per finger, would need a new gripper action.
