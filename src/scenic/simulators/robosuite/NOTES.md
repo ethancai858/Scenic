@@ -9,6 +9,33 @@ code assumes things those built-in modules happen to share, such as arms named
 `right`/`left` under OSC_POSE, and grippers that
 respond to an open/close sign (or the dexterous hands' `grasp_qpos`).
 
+Many design choices follow how today's robots behave in simulation, not a
+general rule:
+
+- The actions send OSC_POSE's per-step pose change, because every supported
+  robot's default arm controller is OSC_POSE.
+- The dexterous hands relax open without a command, so the simulator repeats
+  their last command.
+- Robot shapes come from robosuite's start pose, which is the same in every
+  episode.
+- Placement assumes a robot's base point is at its bottom. That assumption
+  broke for the GR1's pelvis.
+- Robots and hands are rejected because of what they actually did in tests:
+  `SpotWithArm` falls over, and the Inspire hands don't fit a Panda wrist.
+
+A custom robot, or a robosuite upgrade that changes a robot's defaults, can
+break any of these assumptions without an error. Check such a robot in a real
+simulation before relying on it, and expect it to need changes.
+
+## A fresh MuJoCo model for every scene
+
+Each simulation builds and compiles its own MuJoCo model from the scene. The
+interface assumes scenarios vary fundamental object properties, such as shape,
+size, mass or which objects and robots exist, that MuJoCo fixes once the model
+is compiled. Without that assumption, scenes differing only in values MuJoCo
+can set at reset (poses, colors) could share one compiled model and reuse its
+data across simulations, and skip the compile after the first.
+
 ## Robot shapes
 
 A `Robot`'s shape is its exact collision geometry: the union of the convex
