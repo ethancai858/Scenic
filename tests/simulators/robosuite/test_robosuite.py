@@ -782,8 +782,9 @@ def test_gr1_and_panda_both_reach_their_points():
     assert tuple(records["panda"]) == pytest.approx((0.1, 0.0, 1.0), abs=0.002)
 
 
-# GR1FloatingBody has OSC_POSE arms on a delta joint-position torso; without a
-# hold, a reach drags the torso (about 9 mrad here) and the other hand with it.
+# GR1FloatingBody's robosuite config puts its torso on delta joint-position
+# control; left that way, a reach drags the torso (about 9 mrad here) and the
+# other hand with it.
 def test_gr1_floating_body_reach_leaves_torso_and_other_hand():
     simulation = simulate(
         """

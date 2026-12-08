@@ -12,10 +12,19 @@ respond to an open/close sign (or the dexterous hands' `grasp_qpos`).
 ## The GR1 humanoids
 
 `GR1`, `GR1ArmsOnly` and `GR1FixedLowerBody` are supported. `GR1FloatingBody` has OSC_POSE arms
-on a torso and head under delta joint-position control, which read an
-uncommanded 0 as "stay where you are": a reach dragged the torso along and
-the other hand strayed up to 3.4 cm. The simulator steers such parts back to
-their start pose each step (`jointStarts`; PandaOmron's torso too). With the
+on a torso and head that its robosuite config puts under delta joint-position
+control. A delta command is a change of joint angle, so an uncommanded 0
+means "stay wherever you are now": each step's push from the arms became the
+new pose, the torso tilted about 9 mrad over one reach, and the other hand,
+mounted on it, strayed up to 3.4 cm. `_controllerConfig` switches torsos and
+heads on joint-position control to absolute input, as robosuite's own Tiago
+config does. An absolute command is a target joint angle, which the
+controller's PD servo (stiffness kp) tracks: the joint still gives under
+load, but springs back instead of drifting. The simulator holds that target at
+the start pose (`holdCommands`), like an uncommanded arm. Over the same reach
+the torso now stays within 0.4 mrad and the other hand within 0.6 mm.
+PandaOmron's torso gets the same setting; its stiff lift joint drifted only
+0.02 mm without it. With the
 torso held, a right-hand reach lands up to about 14 cm from the start pose;
 further, OSC_POSE nears the straight elbow and the reach fails with
 `ManipulatorTimeout`. `GR1FixedLowerBody`'s default controller,

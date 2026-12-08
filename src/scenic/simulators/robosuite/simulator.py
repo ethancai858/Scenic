@@ -19,7 +19,6 @@ import warnings
 import numpy as np
 from robosuite import macros
 from robosuite.controllers import load_composite_controller_config
-from robosuite.controllers.parts.generic.joint_pos import JointPositionController
 from robosuite.environments.manipulation.manipulation_env import ManipulationEnv
 from robosuite.models.arenas import TableArena
 from robosuite.models.tasks import ManipulationTask
@@ -127,6 +126,15 @@ def _controllerConfig(robotName: str) -> dict:
         ik["ik_integration_dt"] = 0.02
         ik["ik_max_dq"] = 20.0
         ik["ik_max_dq_torso"] = 10.0
+    # A torso or head on delta joint-position control (GR1FloatingBody's,
+    # PandaOmron's torso) reads an uncommanded 0 as "stay where you are", so
+    # the arms' reaction drags it and the other hand along (3.4 cm over one
+    # reach). Absolute input, as in robosuite's Tiago config, makes the
+    # command a target pose, which setup holds at the start pose.
+    for part in ("torso", "head"):
+        partConfig = config["body_parts"].get(part)
+        if partConfig is not None and partConfig["type"] == "JOINT_POSITION":
+            partConfig["input_type"] = "absolute"
     return config
 
 
@@ -271,19 +279,6 @@ class RobosuiteSimulation(Simulation):
         self.env.reset()  # robosuite starts every episode with reset()
         # Sent for each part with no command this step; actions update them.
         self.holdCommands = {robot: self._startHold(robot) for robot in self.env.robots}
-        # Parts on delta joint-position control (GR1FloatingBody's torso and
-        # head) read 0 as "stay where you are", which lets the arms drag them
-        # along; step() steers them back to these start poses instead.
-        self.jointStarts = {
-            robot: {
-                part: (controller, self.env.sim.data.qpos[controller.qpos_index].copy())
-                for part, controller in robot.composite_controller.part_controllers.items()
-                if isinstance(controller, JointPositionController)
-                and controller.input_type == "delta"
-            }
-            for robot in self.env.robots
-            if not usesIK(robot)  # WHOLE_BODY_IK drives these parts itself
-        }
         super().setup()  # calls createObjectInSimulator for each object
 
     def _startHold(self, robot) -> dict[str, np.ndarray]:
@@ -293,7 +288,7 @@ class RobosuiteSimulation(Simulation):
             return {
                 arm: ikCommand(robot, *_endEffectorPose(robot, arm)) for arm in robot.arms
             }
-        # Parts on absolute joint-position control (Tiago's torso and head)
+        # Parts on absolute joint-position control (torsos and heads)
         # read an uncommanded step's 0 as "go to 0", so hold their start pose.
         return {
             part: self.env.sim.data.qpos[controller.qpos_index].copy()
@@ -327,12 +322,6 @@ class RobosuiteSimulation(Simulation):
         self.env.sim.forward()
 
     def step(self) -> None:
-        qpos = self.env.sim.data.qpos
-        for robot, starts in self.jointStarts.items():
-            for part, (controller, start) in starts.items():
-                # A delta command of 1 moves output_max (symmetric by default).
-                offset = (start - qpos[controller.qpos_index]) / controller.output_max
-                self.holdCommands[robot][part] = np.clip(offset, -1, 1)
         robots = self.env.robotFor  # in env.robots order, as env.step expects
         action = np.concatenate(
             [
