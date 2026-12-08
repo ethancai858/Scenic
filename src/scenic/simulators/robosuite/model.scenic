@@ -112,7 +112,15 @@ class FreeObject(RobosuiteObject):
 
     The object's Scenic box (position, width, length, height) is its collision
     geometry's bounding box in MuJoCo. Primitives take their RGB or RGBA
-    ``color`` (default red); mesh objects keep their own textures.
+    ``color`` (default red) and the physics properties below; mesh objects
+    keep their own textures and physics.
+
+    Properties:
+        friction (tuple): Primitives only. MuJoCo (sliding, torsional, rolling)
+            friction; a contact uses the larger of its two objects' values.
+            Default is MuJoCo's.
+        density (float): Primitives only. Density in kg/m^3, which sets the
+            mass. Default is robosuite's, water's.
     """
 
     def robosuiteModel(self, name):
@@ -127,9 +135,12 @@ class Box(FreeObject):
     length: 0.04
     height: 0.04
     color: (1, 0, 0, 1)
+    friction: (1.0, 0.005, 0.0001)
+    density: 1000
 
     def robosuiteModel(self, name):
         return _objects.BoxObject(name=name, rgba=[*self.color, 1][:4],
+                                  friction=self.friction, density=self.density,
                                   size=[self.width / 2, self.length / 2, self.height / 2])
 
 class Ball(FreeObject):
@@ -139,9 +150,12 @@ class Ball(FreeObject):
     length: self.width
     height: self.width
     color: (1, 0, 0, 1)
+    friction: (1.0, 0.005, 0.0001)
+    density: 1000
 
     def robosuiteModel(self, name):
         return _objects.BallObject(name=name, rgba=[*self.color, 1][:4],
+                                   friction=self.friction, density=self.density,
                                    size=[self.width / 2])
 
 class Cylinder(FreeObject):
@@ -151,9 +165,12 @@ class Cylinder(FreeObject):
     length: self.width
     height: 0.08
     color: (1, 0, 0, 1)
+    friction: (1.0, 0.005, 0.0001)
+    density: 1000
 
     def robosuiteModel(self, name):
         return _objects.CylinderObject(name=name, rgba=[*self.color, 1][:4],
+                                       friction=self.friction, density=self.density,
                                        size=[self.width / 2, self.height / 2])
 
 # Objects from MJCF files

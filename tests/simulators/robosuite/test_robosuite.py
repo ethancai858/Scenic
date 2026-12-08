@@ -150,6 +150,61 @@ def test_free_object_of_random_size_rests_on_table_where_placed(cls, size, rolls
         assert tuple(records["end"])[:2] == pytest.approx((0.05, -0.05), abs=3e-3)
 
 
+# A tall box released tilted on a near-frictionless table. A contact takes the
+# larger friction of its two objects, so the box's own friction decides: with
+# grip its base stays put and it tips over about it; without grip its base
+# slides out and its center falls straight down.
+@pytest.mark.parametrize("friction, minShift, maxShift", [(1.0, 0.04, 0.08), (0.01, 0, 0.002)])
+def test_box_friction_decides_whether_tilted_box_tips_or_slides(
+    friction, minShift, maxShift
+):
+    simulation = simulate(
+        f"""
+        model scenic.simulators.robosuite.model
+        new Table with friction (0.01, 0.005, 0.0001)
+        new Robot on (-0.56, 0, 0), facing -90 deg
+        # Pitched 30 deg, its lowest edge 3 mm above the table top at z = 0.8.
+        box = new Box with width 0.02, with length 0.02, with height 0.16,
+            with friction ({friction}, 0.005, 0.0001),
+            at (0.1, 0, 0.877), facing (0, 30 deg, 0)
+        record final box.position as end
+        """,
+        maxSteps=40,
+    )
+    end = simulation.result.records["end"]
+    assert end.z == pytest.approx(0.81, abs=2e-3)  # lying on the table
+    assert minShift <= math.hypot(end.x - 0.1, end.y) <= maxShift
+
+
+@pytest.mark.parametrize(
+    "cls, size, volume",
+    [
+        ("Box", "with width 0.04, with length 0.05, with height 0.06", 0.04 * 0.05 * 0.06),
+        ("Ball", "with width 0.06", math.pi / 6 * 0.06**3),
+        ("Cylinder", "with width 0.04, with height 0.1", math.pi * 0.02**2 * 0.1),
+    ],
+)
+def test_primitive_mass_follows_its_density(monkeypatch, cls, size, volume):
+    masses = []
+
+    def recordingStep(self):
+        (model,) = self.env.freeObjects.values()
+        sim = self.env.sim
+        masses.append(sim.model.body_mass[sim.model.body_name2id(model.root_body)])
+
+    monkeypatch.setattr(RobosuiteSimulation, "step", recordingStep)
+    simulate(
+        f"""
+        model scenic.simulators.robosuite.model
+        new Table
+        new Robot on (-0.56, 0, 0), facing -90 deg
+        new {cls} {size}, with density 300, on (0.1, 0, 0.8)
+        """,
+        maxSteps=2,
+    )
+    assert masses[0] == pytest.approx(300 * volume, rel=1e-3)
+
+
 def test_lift_example_matches_robosuite_lift(monkeypatch):
     import robosuite
 
