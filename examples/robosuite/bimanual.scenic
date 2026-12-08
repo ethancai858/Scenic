@@ -10,7 +10,9 @@ model scenic.simulators.robosuite.model
 
 behavior Hover(obj, arm):
     do OpenGripper(arm=arm)
-    do MoveEndEffectorTo(obj.position + (0, 0, 0.1), arm=arm)
+    # Baxter's arms sometimes settle 1-1.5 mm short of a target, which the
+    # default 1 mm tolerance would treat as a stall.
+    do MoveEndEffectorTo(obj.position + (0, 0, 0.1), tolerance=0.002, arm=arm)
 
 behavior HoverBoth():
     do Hover(leftCube, "left")

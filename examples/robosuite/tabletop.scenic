@@ -16,11 +16,11 @@ robot = Uniform("Panda", "Sawyer", "IIWA", "Jaco", "Kinova3", "UR5e", "XArm7")
 ego = new Robot at robotPositionFor((-0.16 - table.width / 2, 0, 0), -90 deg, robot),
     facing -90 deg, with robosuiteName robot
 
-# The groceries stand anywhere on the table's top, in random sizes.
+# The groceries stand anywhere on the table's top; the can's height is random.
 can = new Can on table, with height Range(0.07, 0.09)
 milk = new Milk on table
 cereal = new Cereal on table, facing toward ego  # its wide face to the robot
-bread = new Bread on table, with color (0.8, 0.6, 0.3)
+bread = new Bread on table
 
 require (distance from can to milk) > 0.12
 require (distance from can to cereal) > 0.15

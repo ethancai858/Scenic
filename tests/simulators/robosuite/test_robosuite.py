@@ -608,8 +608,10 @@ def test_bimanual_example_brings_each_hand_over_its_cube():
     assert simulation.result.terminationType == TerminationType.terminatedByBehavior
     records = simulation.result.records
     # Each hand 10 cm above its cube, the left one after the right has moved.
-    assert tuple(records["leftOffset"]) == pytest.approx((0, 0, 0.1), abs=0.002)
-    assert tuple(records["rightOffset"]) == pytest.approx((0, 0, 0.1), abs=0.002)
+    # A hand coasts up to about 1 mm past its target after the move returns,
+    # and the idle left one can sink 1.5 mm while the right moves.
+    assert tuple(records["leftOffset"]) == pytest.approx((0, 0, 0.1), abs=0.005)
+    assert tuple(records["rightOffset"]) == pytest.approx((0, 0, 0.1), abs=0.005)
 
 
 def test_two_robots_example_both_lift_without_meeting():
