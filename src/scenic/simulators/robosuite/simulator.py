@@ -243,12 +243,14 @@ class RobosuiteSimulation(Simulation):
             hard_reset=False,  # the env is built for this scene; don't rebuild it
         )
         self.env.reset()  # robosuite starts every episode with reset()
-        # Parts on absolute joint-position control (Tiago's torso and head)
-        # read an uncommanded step's 0 as "go to 0", so hold their start pose;
-        # dexterous-hand actions update their entries.
+        # The command each part gets on a step no action commands it. For most
+        # parts that is robosuite's 0 ("don't move"), but a part on absolute
+        # joint-position control (Tiago's torso and head) reads 0 as "go to
+        # joint angle 0", so it holds its start pose instead. Grippers and
+        # mobile bases have no input_type. Dexterous-hand actions add entries.
         self.holdCommands = {
             robot: {
-                part: self.env.sim.data.qpos[controller.qpos_index].copy()
+                part: self.env.sim.data.qpos[controller.qpos_index]  # a copy: list index
                 for part, controller in robot.composite_controller.part_controllers.items()
                 if getattr(controller, "input_type", None) == "absolute"
             }
