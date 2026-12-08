@@ -12,6 +12,7 @@ exactly one unrotated Table.
 from __future__ import annotations
 
 import math
+import time
 from typing import TYPE_CHECKING
 import warnings
 
@@ -272,6 +273,7 @@ class RobosuiteSimulation(Simulation):
         self.env.sim.forward()
 
     def step(self) -> None:
+        start = time.monotonic()
         robots = self.env.robotFor  # in env.robots order, as env.step expects
         action = np.concatenate(
             [
@@ -282,6 +284,8 @@ class RobosuiteSimulation(Simulation):
         for obj in robots:
             obj._partCommands = {}  # like robosuite, every command lasts one step
         self.env.step(action)  # also refreshes the viewer when render=True
+        if self.render:  # play the viewer at real speed, as other interfaces do
+            time.sleep(max(0, self.timestep - (time.monotonic() - start)))
 
     def getProperties(self, obj: Object, properties: set[str]) -> dict[str, object]:
         if not _isLoose(obj):

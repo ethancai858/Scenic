@@ -26,7 +26,8 @@ in scenarios using the ``param`` statement or on the command line using the
 :option:`--param` option:
 
 Global Parameters:
-    render (bool): Whether to open robosuite's on-screen viewer. Default true.
+    render (bool): Whether to open robosuite's on-screen viewer, played at real
+        speed. Default true.
 
 Robosuite simulates physics at 500 Hz, so use a timestep of 1/f seconds for
 an f that divides 500 (1, 2, 4, 5, 10, 20, 25, 50, 100, 125, 250 or 500 Hz);
