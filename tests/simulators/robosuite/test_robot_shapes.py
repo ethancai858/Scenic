@@ -6,16 +6,28 @@ import pytest
 
 pytest.importorskip("robosuite")
 import mujoco
+import robosuite
 
 import scenic
 from scenic.core.errors import InvalidScenarioError
 from scenic.core.regions import BoxRegion
 from scenic.core.vectors import Vector
-from scenic.simulators.robosuite.robot_meshes import buildRobotMesh, supportedRobots
+from scenic.simulators.robosuite.robot_meshes import (
+    MAX_RETRACTION,
+    buildRobotMesh,
+    supportedRobots,
+)
 from scenic.simulators.robosuite.robot_shapes import _robotMesh
-from scenic.simulators.robosuite.simulator import RobosuiteSimulation
+from scenic.simulators.robosuite.simulator import _UNSUPPORTED, RobosuiteSimulation
 
 ROBOTS = supportedRobots()
+# Every gripper the interface accepts but the Panda's own (PandaGripper), on a
+# Panda, and one on a two-armed robot. Their shapes are built on first use.
+OTHER_GRIPPERS = [
+    ("Panda", gripper)
+    for gripper in robosuite.ALL_GRIPPERS
+    if gripper not in (None, "PandaGripper") and gripper not in _UNSUPPORTED
+] + [("Baxter", "Robotiq85Gripper")]
 
 
 def compile(code):
@@ -66,14 +78,22 @@ def test_shipped_mesh_matches_a_fresh_build(robot):
 
 
 # robotPositionFor is how scenarios place a robot by its robosuite base.
-@pytest.mark.parametrize("robot", ["Panda", "SpotWithArmFloating", "Tiago"])
-def test_robot_position_for_puts_robosuite_base_there(monkeypatch, robot):
+@pytest.mark.parametrize(
+    "robot, gripper",
+    [
+        ("Panda", "default"),
+        ("SpotWithArmFloating", "default"),
+        ("Tiago", "default"),
+        ("Panda", "Robotiq140Gripper"),  # its bounding box is wider than the Panda's
+    ],
+)
+def test_robot_position_for_puts_robosuite_base_there(monkeypatch, robot, gripper):
     base, yaw = atSetup(
         monkeypatch,
         f"""
         new Table
-        new Robot at robotPositionFor((-1.5, 0.3, 0), 30 deg, "{robot}"), facing 30 deg,
-            with robosuiteName "{robot}"
+        new Robot at robotPositionFor((-1.5, 0.3, 0), 30 deg, "{robot}", "{gripper}"),
+            facing 30 deg, with robosuiteName "{robot}", with gripper "{gripper}"
         """,
         basePoint,
     )
@@ -82,8 +102,9 @@ def test_robot_position_for_puts_robosuite_base_there(monkeypatch, robot):
 
 
 def contactDistances(simulation):
-    """For a table moved toward the robot, the distance at which it starts to
-    touch the robot, by MuJoCo (exact) and by Scenic (the shape). The table
+    """For a table moved toward the robot: the distance at which it starts to
+    touch the robot by MuJoCo (exact) and by Scenic (the shape), and MuJoCo's
+    signed distance between them where Scenic first sees a touch. The table
     comes level from the robot's front, back and sides with its top at 0.8 m
     (the pedestals) and 1.1 m (the arms), and from above over the robot."""
     model, data = simulation.env.sim.model._model, simulation.env.sim.data._data
@@ -103,16 +124,17 @@ def contactDistances(simulation):
     base, yaw = basePoint(simulation)
     tableStart = model.body_pos[tableBody].copy()
 
-    def mujocoHits(position):
+    def mujocoDistance(position):
+        """Negative where they overlap, by how far they'd have to move apart."""
         model.body_pos[tableBody] = position - model.geom_pos[tableGeom]
         mujoco.mj_kinematics(model, data)
-        return (
-            min(
-                mujoco.mj_geomDistance(model, data, g, tableGeom, 0.05, None)
-                for g in robotGeoms
-            )
-            <= 0
+        return min(
+            mujoco.mj_geomDistance(model, data, g, tableGeom, 0.05, None)
+            for g in robotGeoms
         )
+
+    def mujocoHits(position):
+        return mujocoDistance(position) <= 0
 
     def scenicHits(position):
         return shape.intersects(BoxRegion(position=Vector(*position), dimensions=size))
@@ -139,34 +161,45 @@ def contactDistances(simulation):
             )
     center = np.array([ego.position.x, ego.position.y, base[2]])
     probes.append((("above", 0), center, np.array([0, 0, 1])))
-    results = [
-        (label, contact(mujocoHits, start, d), contact(scenicHits, start, d))
-        for label, start, d in probes
-    ]
+    results = []
+    for label, start, d in probes:
+        exact, scenicContact = contact(mujocoHits, start, d), contact(
+            scenicHits, start, d
+        )
+        depth = (
+            None
+            if scenicContact is None
+            else mujocoDistance(start + (scenicContact - 1e-4) * d)
+        )
+        results.append((label, exact, scenicContact, depth))
     model.body_pos[tableBody] = tableStart
     mujoco.mj_kinematics(model, data)
     return results
 
 
-# The shape is the geoms' hulls shrunk 1 mm, so Scenic lets the table come
-# about 1 mm closer than MuJoCo does; at a sharp edge the hull's faces move in
-# further (7 mm at the Panda hand's edge). It must never keep the table
-# further away: robosuite's own layouts are flush.
-@pytest.mark.parametrize("robot", ROBOTS)
-def test_shape_touches_table_where_mujoco_geometry_does(monkeypatch, robot):
+# The shape is the geoms' hulls shrunk 1 mm, so that robosuite's own flush
+# layouts fit, and never more than MAX_RETRACTION at a sharp corner. So where
+# Scenic first sees the table touch, the table overlaps MuJoCo's geometry by
+# at most MAX_RETRACTION; Scenic never sees a touch before MuJoCo does. (Sliding
+# over a gently sloped part, the table can travel several mm further.)
+@pytest.mark.parametrize(
+    "robot, gripper", [(robot, "default") for robot in ROBOTS] + OTHER_GRIPPERS
+)
+def test_shape_touches_table_where_mujoco_geometry_does(monkeypatch, robot, gripper):
     distances = atSetup(
         monkeypatch,
         f"""
         new Table at (3, 3, 0.775)
-        ego = new Robot at robotPositionFor((0, 0, 0), 30 deg, "{robot}"), facing 30 deg,
-            with robosuiteName "{robot}"
+        ego = new Robot at robotPositionFor((0, 0, 0), 30 deg, "{robot}", "{gripper}"),
+            facing 30 deg, with robosuiteName "{robot}", with gripper "{gripper}"
         """,
         contactDistances,
     )
-    for probe, exact, shape in distances:
+    for probe, exact, shape, depth in distances:
         assert (exact is None) == (shape is None), probe
         if exact is not None:
-            assert -0.01 <= shape - exact <= 0, probe
+            assert shape <= exact + 1e-4, probe  # 1e-4: both bisections' steps
+            assert depth >= -MAX_RETRACTION - 1e-4, probe
 
 
 def test_spot_inside_the_table_is_rejected():

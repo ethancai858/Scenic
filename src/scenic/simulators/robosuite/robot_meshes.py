@@ -29,6 +29,8 @@ from scenic.simulators.robosuite.robot_shapes import meshPath
 from scenic.simulators.robosuite.simulator import _UNSUPPORTED, _checkArmsAreOscPose
 
 SHRINK = 0.001  # metres
+# No point of a geom's hull ends up further than this from the shrunk hull.
+MAX_RETRACTION = 0.002  # metres
 _CIRCLE_SEGMENTS = 32
 
 
@@ -50,11 +52,17 @@ def supportedRobots() -> list[str]:
     return sorted(name for name in ROBOT_CLASS_MAPPING if name not in _UNSUPPORTED)
 
 
-def _unitSphere() -> np.ndarray:
-    """Vertices of an icosphere scaled so that it contains the unit sphere."""
-    sphere = trimesh.creation.icosphere(subdivisions=3)
-    inner = np.abs((sphere.face_normals * sphere.triangles_center).sum(1)).min()
-    return sphere.vertices / inner
+def _sphere(radius: float) -> np.ndarray:
+    """Vertices of an icosphere that contains the sphere, with the fewest
+    subdivisions that keep it within 0.1 mm of the sphere, or 3 (within 0.46%
+    of the radius): a tiny sphere with hundreds of points shrinks into a
+    degenerate hull."""
+    for subdivisions in range(4):
+        sphere = trimesh.creation.icosphere(subdivisions=subdivisions)
+        inner = np.abs((sphere.face_normals * sphere.triangles_center).sum(1)).min()
+        if radius * (1 / inner - 1) <= 1e-4:
+            break
+    return sphere.vertices / inner * radius
 
 
 def _geomPoints(model, data, geom: int) -> np.ndarray:
@@ -68,11 +76,11 @@ def _geomPoints(model, data, geom: int) -> np.ndarray:
         corners = [(x, y, z) for x in (-1, 1) for y in (-1, 1) for z in (-1, 1)]
         local = np.array(corners) * size
     elif kind == mujoco.mjtGeom.mjGEOM_SPHERE:
-        local = _unitSphere() * size[0]
+        local = _sphere(size[0])
     elif kind == mujoco.mjtGeom.mjGEOM_ELLIPSOID:
-        local = _unitSphere() * size
+        local = _sphere(1) * size  # 3 subdivisions
     elif kind == mujoco.mjtGeom.mjGEOM_CAPSULE:
-        ball = _unitSphere() * size[0]
+        ball = _sphere(size[0])
         local = np.vstack([ball + (0, 0, size[1]), ball - (0, 0, size[1])])
     elif kind == mujoco.mjtGeom.mjGEOM_CYLINDER:
         angles = np.linspace(0, 2 * np.pi, _CIRCLE_SEGMENTS, endpoint=False)
@@ -89,13 +97,17 @@ def _distinct(points: np.ndarray) -> np.ndarray:
     return np.unique(np.round(points, 5), axis=0)
 
 
-def _shrunkHull(points: np.ndarray, shrink: float) -> trimesh.Trimesh:
-    """The convex hull of ``points`` with every face moved ``shrink`` inward.
+def _shrunkHull(points: np.ndarray) -> trimesh.Trimesh:
+    """The convex hull of ``points`` with every face moved `SHRINK` inward.
 
-    A piece thinner than ``2 * shrink`` shrinks by a quarter of its thickness
-    instead, so it doesn't vanish.
+    Moving faces in pulls a sharp corner in further, so a piece with a corner
+    sharp enough to retract more than `MAX_RETRACTION` shrinks less. A piece
+    thinner than ``2 * SHRINK`` shrinks by a quarter of its thickness instead,
+    so it doesn't vanish.
     """
-    hull = ConvexHull(_distinct(points))
+    # C: facets within 0.01 mm of coplanar are merged, or their moved planes
+    # meet in near-copies of corners that make a degenerate hull.
+    hull = ConvexHull(_distinct(points), qhull_options="Qt C0.00001")
     normals, offsets = hull.equations[:, :3], hull.equations[:, 3]  # n.x + c <= 0
     # Chebyshev center: the deepest point, at depth r, maximizing r.
     deepest = linprog(
@@ -105,10 +117,33 @@ def _shrunkHull(points: np.ndarray, shrink: float) -> trimesh.Trimesh:
         bounds=[(None, None)] * 3 + [(0, None)],
     )
     center, depth = deepest.x[:3], deepest.x[3]
-    shrink = min(shrink, depth / 2)
-    corners = HalfspaceIntersection(hull.equations + [0, 0, 0, shrink], center)
-    # Several faces meeting at a corner give near-copies of it.
-    return trimesh.convex.convex_hull(_distinct(corners.intersections))
+    vertices = hull.points[hull.vertices]
+
+    def shrunk(shrink):
+        corners = HalfspaceIntersection(hull.equations + [0, 0, 0, shrink], center)
+        # Several faces meeting at a corner give near-copies of it.
+        return trimesh.convex.convex_hull(_distinct(corners.intersections))
+
+    def retraction(mesh):
+        """How far the hull's furthest point is from ``mesh``: the most at
+        one of the hull's corners."""
+        _, distances, _ = trimesh.proximity.closest_point(mesh, vertices)
+        return distances.max()
+
+    shrink = min(SHRINK, depth / 2)
+    mesh = shrunk(shrink)
+    if retraction(mesh) > MAX_RETRACTION:
+        # Retraction grows with the shrink, so bisect for the largest that fits.
+        low, high = 0.0, shrink
+        while high - low > 1e-6:
+            middle = (low + high) / 2
+            low, high = (
+                (middle, high)
+                if retraction(shrunk(middle)) <= MAX_RETRACTION
+                else (low, middle)
+            )
+        mesh = shrunk(low)
+    return mesh
 
 
 def _collisionGeoms(model, rootBody: int) -> list[int]:
@@ -155,7 +190,7 @@ def buildRobotMesh(robotName: str, gripper: str = "default") -> trimesh.Trimesh:
         # Robosuite robots face +x; Scenic objects face +y.
         toScenic = np.array([[0, -1, 0], [1, 0, 0], [0, 0, 1]])
         hulls = [
-            _shrunkHull((_geomPoints(model, data, geom) - base) @ toScenic.T, SHRINK)
+            _shrunkHull((_geomPoints(model, data, geom) - base) @ toScenic.T)
             for geom in _collisionGeoms(model, root)
         ]
     finally:

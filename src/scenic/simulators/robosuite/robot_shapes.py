@@ -2,7 +2,7 @@
 
 Each supported robot's mesh, with its default gripper, ships in ``meshes/``
 (built by `robot_meshes`); a robot with another gripper has its mesh built on
-first use, which takes a few seconds. The meshes have 10,000 to 50,000 faces,
+first use, which takes a few seconds. The meshes have 9,000 to 41,000 faces,
 so checking a robot against a nearby object costs more than checking two
 boxes.
 """

@@ -70,7 +70,8 @@ class Robot(RobosuiteObject):
     lists as unsupported, which are rejected.
 
     Its shape is its exact collision geometry in its start pose, arms and
-    gripper included, shrunk by 1 mm (`scenic.simulators.robosuite.robot_shapes`),
+    gripper included, shrunk by 1 mm (2 mm at most at a sharp corner;
+    `scenic.simulators.robosuite.robot_shapes`),
     so Scenic rejects scenes where it would start inside a table or another
     robot. Like any Scenic object, its ``position`` is the center of its
     shape's bounding box, which is not robosuite's base: use
@@ -78,14 +79,14 @@ class Robot(RobosuiteObject):
     stands it on the floor, and it faces along its yaw like any Scenic object.
     Only the base yaw is used; robot bases cannot be pitched or rolled.
 
-    The shapes have 10,000 to 50,000 faces, so a robot near another object
+    The shapes have 9,000 to 41,000 faces, so a robot near another object
     makes each sample slower than a box would (see NOTES.md).
 
     Properties:
         robosuiteName (str): The robosuite robot type, e.g. ``"Sawyer"``.
         gripper (str): The robosuite gripper type, or ``"default"`` for the
             robot's own. Other grippers' shapes are built when first used,
-            which takes about 2 s.
+            which takes 2-3 s. Pass it to `robotPositionFor` too.
         centerToRobosuiteBase (`Vector`): From ``position`` to robosuite's base
             point (what robosuite places), in the robot's own frame (+y
             forward). Set from the shape.
