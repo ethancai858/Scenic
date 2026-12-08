@@ -38,25 +38,9 @@ step than Scenic counts for other timesteps, and Scenic warns when it does.
 
 from scenic.simulators.robosuite.behaviors import *
 
-try:
-    from scenic.simulators.robosuite.simulator import RobosuiteSimulator    # for use in scenarios
-    import robosuite.models.objects as _objects
-    import scenic.simulators.robosuite.utils as _utils
-except ModuleNotFoundError:
-    # to allow generating static scenes without having robosuite installed
-    from scenic.core.simulators import SimulatorInterfaceWarning
-    import warnings
-    warnings.warn('the "robosuite" package is not installed; '
-                  'will not be able to run dynamic simulations',
-                  SimulatorInterfaceWarning)
-
-    def RobosuiteSimulator(*args, **kwargs):
-        """Dummy simulator to allow compilation without the 'robosuite' package.
-
-        :meta private:
-        """
-        raise RuntimeError('the "robosuite" package is required to run simulations '
-                           'from this scenario')
+from scenic.simulators.robosuite.simulator import RobosuiteSimulator
+import robosuite.models.objects as _objects
+import scenic.simulators.robosuite.utils as _utils
 
 param render = 1
 param real_time = 0
