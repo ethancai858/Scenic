@@ -252,13 +252,21 @@ def test_timestep_robosuite_cannot_simulate_warns(timestep, suggestion):
     "scene, message",
     [
         (
-            'new Table\nnew Robot on (-0.66, 0, 0), with gripper "FourierRightHand"',
+            'new Table\nnew Robot on (-0.66, 0, 0), with gripper "InspireRightHand"',
             "fits only",
+        ),
+        (
+            'new Table\nnew Robot on (-0.66, 0, 0), with gripper "FourierRightHand"',
+            "comes only with the GR1",
         ),
         ('new Table\nnew Robot on (-0.9, 0, 0), with robosuiteName "SpotWithArm"', "falls over"),
         (
-            'new Table\nnew Robot on (0.56, 0, 0)\nnew Robot on (-0.55, 0, 0), with robosuiteName "GR1"',
-            "first Robot",
+            'new Table\nnew Robot on (-0.55, 0, 0), with robosuiteName "GR1"',
+            "GR1 humanoids",
+        ),
+        (
+            'new Table\nnew Robot on (-0.55, 0, 0), with robosuiteName "GR1FloatingBody"',
+            "GR1 humanoids",
         ),
         ("new Table facing 30 deg\nnew Robot on (-0.8, 0, 0)", "can't be rotated"),
         ("new Robot", "exactly one Table"),
@@ -537,47 +545,6 @@ def test_scripted_grasp_completes_lift():
     assert simulation.result.records["cubeZ"] > 0.84
 
 
-# GR1's open Fourier thumb sticks out below the palm, so the hand rolls -210
-# deg about the robot's forward axis to lay the thumb level beside the palm,
-# comes straight down with the cube between palm and thumb, and closing pins
-# the cube against the index finger. With the hand rolled, the IK can't bring
-# it below about z = 0.92, so the table is raised 10 cm.
-def test_scripted_gr1_grasp_lifts_cube():
-    simulation = simulate(
-        """
-        model scenic.simulators.robosuite.model
-        tableTop = 0.9
-        behavior RollHand(angle):  # in equal steps of at most 0.5 rad (a command of 1)
-            steps = int(abs(angle) / 0.5) + 1
-            for _ in range(steps):
-                take MoveEndEffectorAction((0, 0, 0), (angle / steps / 0.5, 0, 0), arm="right")
-        behavior PickUp():
-            for _ in range(20):  # start from rest, as the grasp was tuned
-                wait
-            do OpenGripper(arm="right")
-            do RollHand(-210 deg)
-            grasp = cube.position + (-0.07, 0.055, 0.016)
-            do MoveEndEffectorTo(grasp + (0, 0, 0.08), tolerance=0.003, arm="right")
-            do MoveEndEffectorTo(grasp, tolerance=0.003, arm="right")
-            do CloseGripper(arm="right")
-            do MoveEndEffectorTo(grasp + (0, 0, 0.1), tolerance=0.005, arm="right")
-            for _ in range(20):
-                wait
-            terminate simulation
-        new Table at (0, 0, tableTop - 0.025)
-        cube = new Box at (Range(-0.25, -0.23), Range(-0.325, -0.305), tableTop + 0.021)
-        ego = new Robot on (-0.55, 0, 0), facing -90 deg, with robosuiteName "GR1",
-            with behavior PickUp
-        record initial cube.position.z as start
-        record final cube.position.z as end
-        """,
-        maxSteps=400,
-    )
-    records = simulation.result.records
-    assert simulation.result.terminationType == TerminationType.terminatedByBehavior
-    assert records["end"] - records["start"] > 0.05
-
-
 def test_scripted_pick_and_place_completes_stack():
     simulation = simulate(
         """
@@ -615,119 +582,10 @@ def test_scripted_pick_and_place_completes_stack():
     assert (offset.x, offset.y) == pytest.approx((0, 0), abs=0.025)
 
 
-# The GR1 humanoids' WHOLE_BODY_IK takes absolute hand poses, which the actions
-# compute and hold. GR1 turns its torso to help; GR1ArmsOnly can't, so its
-# reach is shorter.
-# Robosuite's default IK settings made GR1's torso flip every step: hands
-# sagged 1.5 cm in the first second and wobbled 4 mm at 10 Hz, 13 mm at 5 Hz.
-@pytest.mark.parametrize(
-    "robot, timestep",
-    [("GR1", 0.05), ("GR1", 0.1), ("GR1", 0.2), ("GR1FixedLowerBody", 0.05)],
-)
-def test_idle_gr1_holds_its_hands(robot, timestep):
-    simulation = simulate(
-        f"""
-        model scenic.simulators.robosuite.model
-        new Table
-        ego = new Robot on (-0.55, 0, 0), facing -90 deg, with robosuiteName "{robot}"
-        record endEffectorPosition(ego, "right") as hand
-        """,
-        maxSteps=round(3 / timestep),
-        timestep=timestep,
-    )
-    hand = [position for _, position in simulation.result.records["hand"]]
-    assert hand[0].z > 1.05  # its pelvis is 0.95 m up, standing on the floor
-    assert max((position - hand[0]).norm() for position in hand) < 0.001
-
-
-# The left-arm case turns the robot (robosuite yaw 90 deg). GR1FixedLowerBody
-# gets GR1's controller (its own isn't in pip robosuite). With robosuite's
-# default IK settings the other hand strayed about 2 cm during a reach.
-_FACING_TABLE = "(-0.55, 0, 0), facing -90 deg"
-
-
-@pytest.mark.parametrize(
-    "robot, place, arm, other, target, timestep",
-    [
-        ("GR1", _FACING_TABLE, "right", "left", (-0.2, -0.3, 1.0), 0.05),
-        ("GR1", _FACING_TABLE, "right", "left", (-0.2, -0.3, 1.0), 0.1),
-        ("GR1", _FACING_TABLE, "right", "left", (-0.2, -0.3, 1.0), 0.2),
-        ("GR1ArmsOnly", _FACING_TABLE, "right", "left", (-0.2, -0.2, 1.0), 0.05),
-        ("GR1FixedLowerBody", _FACING_TABLE, "right", "left", (-0.2, -0.3, 1.0), 0.05),
-        ("GR1", "(0, -0.55, 0), facing 0 deg", "left", "right", (-0.3, -0.2, 1.0), 0.05),
-    ],
-)
-def test_gr1_reaches_world_point_and_other_hand_holds(
-    robot, place, arm, other, target, timestep
-):
-    simulation = simulate(
-        f"""
-        model scenic.simulators.robosuite.model
-        behavior Reach():
-            do MoveEndEffectorTo({target}, arm="{arm}")
-            for _ in range(20):
-                wait
-            terminate simulation
-        new Table
-        ego = new Robot on {place}, with robosuiteName "{robot}", with behavior Reach
-        record endEffectorPosition(ego, "{other}") as other
-        record final endEffectorPosition(ego, "{arm}") as reached
-        """,
-        maxSteps=round(10 / timestep),
-        timestep=timestep,
-    )
-    records = simulation.result.records
-    other = [position for _, position in records["other"]]
-    assert simulation.result.terminationType == TerminationType.terminatedByBehavior
-    assert tuple(records["reached"]) == pytest.approx(target, abs=0.002)
-    assert max((position - other[0]).norm() for position in other) < 0.002
-
-
-def test_gr1_hand_turns_about_arm_base_axis():
-    simulation = simulate(
-        """
-        model scenic.simulators.robosuite.model
-        behavior Turn():
-            for _ in range(40):
-                wait
-            for _ in range(5):
-                take MoveEndEffectorAction((0, 0, 0), (0, 0, 0.2), arm="right")
-            for _ in range(20):
-                wait
-            terminate simulation
-        def hand(robot):
-            return robot.sim.data.site_xmat[robot.eef_site_id["right"]].reshape(3, 3).copy()
-        def armAxis(robot):
-            _, armBase = robot.composite_controller.get_controller_base_pose("right")
-            return armBase[:, 2]
-        new Table
-        ego = new Robot on (-0.55, 0, 0), facing -90 deg, with robosuiteName "GR1",
-            with behavior Turn
-        record initial armAxis(ego.robosuiteObject) as armAxis
-        record hand(ego.robosuiteObject) as rotations
-        record endEffectorPosition(ego, "right") as positions
-        """,
-        maxSteps=100,
-    )
-    records = simulation.result.records
-    positions = [position for _, position in records["positions"]]
-    rotations = [rotation for _, rotation in records["rotations"]]
-    assert (positions[-1] - positions[39]).norm() < 0.002
-    # Five commands of 0.2 turn the target 5 * 0.2 * 0.5 rad about the arm
-    # base's z axis.
-    turn = rotations[-1] @ rotations[39].T
-    angle = math.acos((np.trace(turn) - 1) / 2)
-    axis = [turn[2, 1] - turn[1, 2], turn[0, 2] - turn[2, 0], turn[1, 0] - turn[0, 1]]
-    assert angle == pytest.approx(0.5, abs=0.02)
-    assert np.dot(axis / np.linalg.norm(axis), records["armAxis"]) > 0.99
-
-
-# Dexterous hands: GR1's Fourier hands and the PandaDex robots' Inspire hands.
-# Their finger joints start at 0 (straight); closed on nothing, the mean bend
-# stops near 1 (Fourier) or 0.88 (Inspire, whose thumb joints stop sooner).
+# Dexterous hands: the PandaDex robots' Inspire hands. Their finger joints
+# start at 0 (straight); closed on nothing, the mean bend stops near 0.88.
 # With no command the fingers relax open, so the hand must hold its last one.
 _HANDS = [
-    ("GR1", "(-0.55, 0, 0), facing -90 deg", "right", 0.9),
     ("PandaDexRH", "(-0.66, 0, 0)", "right", 0.8),
     # A one-armed robot, so its arm is "right" though its hand is a left one.
     ("PandaDexLH", "(-0.66, 0, 0)", "right", 0.8),
@@ -760,54 +618,22 @@ def test_dexterous_hand_holds_its_last_command(robot, place, arm, closed, then):
     assert low < simulation.result.records["fingers"] < high
 
 
-def test_gr1_and_panda_both_reach_their_points():
+def test_two_robots_both_reach_their_points():
     simulation = simulate(
         """
         model scenic.simulators.robosuite.model
-        behavior ReachGR1():
-            do MoveEndEffectorTo((-0.2, -0.3, 1.0), arm="right")
-        behavior ReachPanda():
-            do MoveEndEffectorTo((0.1, 0.0, 1.0))
+        behavior Reach(target):
+            do MoveEndEffectorTo(target)
         new Table
-        ego = new Robot on (-0.55, 0, 0), facing -90 deg, with robosuiteName "GR1",
-            with behavior ReachGR1
-        panda = new Robot on (0.56, 0, 0), facing 90 deg, with behavior ReachPanda
-        record final endEffectorPosition(ego, "right") as gr1
-        record final endEffectorPosition(panda) as panda
+        ego = new Robot on (-0.56, 0, 0), facing -90 deg,
+            with behavior Reach((-0.2, 0.1, 1.0))
+        other = new Robot on (0.56, 0, 0), facing 90 deg,
+            with behavior Reach((0.2, -0.1, 1.0))
+        record final endEffectorPosition(ego) as ego
+        record final endEffectorPosition(other) as other
         """,
         maxSteps=150,
     )
     records = simulation.result.records
-    assert tuple(records["gr1"]) == pytest.approx((-0.2, -0.3, 1.0), abs=0.002)
-    assert tuple(records["panda"]) == pytest.approx((0.1, 0.0, 1.0), abs=0.002)
-
-
-# GR1FloatingBody's robosuite config puts its torso on delta joint-position
-# control; left that way, a reach drags the torso (about 9 mrad here) and the
-# other hand with it.
-def test_gr1_floating_body_reach_leaves_torso_and_other_hand():
-    simulation = simulate(
-        """
-        model scenic.simulators.robosuite.model
-        behavior Reach():
-            do MoveEndEffectorTo((-0.222, -0.29, 1.024), arm="right")
-            for _ in range(40):
-                wait
-            terminate simulation
-        def torso(robot):
-            controller = robot.composite_controller.part_controllers["torso"]
-            return robot.sim.data.qpos[controller.qpos_index].copy()
-        new Table
-        ego = new Robot on (-0.55, 0, 0), facing -90 deg,
-            with robosuiteName "GR1FloatingBody", with behavior Reach
-        record initial endEffectorPosition(ego, "left") as leftStart
-        record final endEffectorPosition(ego, "left") as leftEnd
-        record initial torso(ego.robosuiteObject) as torsoStart
-        record final torso(ego.robosuiteObject) as torsoEnd
-        """,
-        maxSteps=300,
-    )
-    records = simulation.result.records
-    assert simulation.result.terminationType == TerminationType.terminatedByBehavior
-    assert np.abs(records["torsoEnd"] - records["torsoStart"]).max() < 0.003
-    assert (records["leftEnd"] - records["leftStart"]).norm() < 0.0015
+    assert tuple(records["ego"]) == pytest.approx((-0.2, 0.1, 1.0), abs=0.002)
+    assert tuple(records["other"]) == pytest.approx((0.2, -0.1, 1.0), abs=0.002)

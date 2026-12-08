@@ -77,9 +77,8 @@ class Robot(RobosuiteObject):
     """A robot, any of robosuite's (``robosuite.ALL_ROBOTS``) but those NOTES.md
     lists as unsupported, which the simulator rejects.
 
-    Its base is the bottom of its Scenic box (for the GR1 humanoids, whose base
-    is the pelvis, 0.95 m above it), so ``new Robot on (x, y, 0)`` stands it on
-    the floor, and it faces along its yaw like any Scenic object.
+    Its base is the bottom of its Scenic box, so ``new Robot on (x, y, 0)``
+    stands it on the floor, and it faces along its yaw like any Scenic object.
     Only the base yaw is used; robot bases cannot be pitched or rolled.
 
     Properties:
