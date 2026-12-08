@@ -570,71 +570,51 @@ def test_move_end_effector_to_unreachable_point_times_out():
         )
 
 
-# The two task tests compose the primitives the way a scenario would: grasp
-# the cube at its center from 10 cm above, as a person would script it.
+def test_tabletop_example_objects_stand_where_placed():
+    simulation = simulateExample("tabletop.scenic", maxSteps=40)
+    records = simulation.result.records
+    for placed, (resting, height) in zip(records["placed"], records["resting"]):
+        # Upright on the table top, at z = 0.8, where Scenic put it.
+        assert resting.z - height / 2 == pytest.approx(0.8, abs=2e-3)
+        assert (resting.x, resting.y) == pytest.approx((placed.x, placed.y), abs=3e-3)
+        assert max(abs(resting.x), abs(resting.y)) < 0.4
 
 
-def test_scripted_grasp_completes_lift():
-    # Lift's scene with the robot turned 90 deg; Lift's reward is the cube
-    # 4 cm above the table top.
-    simulation = simulate(
-        """
-        model scenic.simulators.robosuite.model
-        behavior Lift():
-            grasp = cube.position
-            do OpenGripper()
-            do MoveEndEffectorTo(grasp + (0, 0, 0.1))
-            do MoveEndEffectorTo(grasp)
-            do CloseGripper()
-            do MoveEndEffectorTo(grasp + (0, 0, 0.1))
-            terminate simulation
-        new Table
-        ego = new Robot on (0, -0.56, 0), facing 0 deg, with behavior Lift
-        cube = new Box at (Range(-0.03, 0.03), Range(-0.03, 0.03), 0.83),
-            facing Range(0, 360) deg
-        record final cube.position.z as cubeZ
-        """,
-        maxSteps=200,
-    )
-    assert simulation.result.terminationType == TerminationType.terminatedByBehavior
-    assert simulation.result.records["cubeZ"] > 0.84
+# The task examples compose the primitives the way a scenario would: grasp
+# each cube at its center from 10 cm above, as a person would script it.
 
 
-def test_scripted_pick_and_place_completes_stack():
-    simulation = simulate(
-        """
-        model scenic.simulators.robosuite.model
-        behavior Stack():
-            grasp = cubeA.position
-            release = cubeB.position + (0, 0, 0.045)  # cubeA's center on cubeB
-            do OpenGripper()
-            do MoveEndEffectorTo(grasp + (0, 0, 0.1))
-            do MoveEndEffectorTo(grasp)
-            do CloseGripper()
-            do MoveEndEffectorTo(grasp + (0, 0, 0.1))
-            do MoveEndEffectorTo(release + (0, 0, 0.1))
-            do MoveEndEffectorTo(release)
-            do OpenGripper()
-            do MoveEndEffectorTo(release + (0, 0, 0.1))
-            terminate simulation
-        new Table
-        ego = new Robot on (-0.56, 0, 0), facing -90 deg, with behavior Stack
-        cubeA = new Box at (Range(-0.08, 0.08), Range(-0.08, 0.08), 0.83),
-            facing Range(0, 360) deg
-        cubeB = new Box with width 0.05, with length 0.05, with height 0.05,
-            at (Range(-0.08, 0.08), Range(-0.08, 0.08), 0.835),
-            facing Range(0, 360) deg
-        require (distance from cubeA to cubeB) > 0.08
-        record final cubeA.position - cubeB.position as offset
-        """,
-        maxSteps=400,
-    )
+def test_pick_up_example_completes_lift():
+    simulation = simulateExample("pick_up.scenic", maxSteps=200)
+    # Ended by `terminate when` on Lift's success: the cube 4 cm up.
+    assert simulation.result.terminationType == TerminationType.scenarioComplete
+    assert simulation.result.records["lifted"] > 0.04
+
+
+def test_pick_and_place_example_completes_stack():
+    simulation = simulateExample("pick_and_place.scenic", maxSteps=400)
     assert simulation.result.terminationType == TerminationType.terminatedByBehavior
     # Stack's success (examples/robosuite/stack.scenic): cubeA (4 cm) resting
     # on cubeB (5 cm), its center within 2.5 cm of cubeB's horizontally.
     offset = simulation.result.records["offset"]
     assert offset.z == pytest.approx(0.045, abs=0.005)
     assert (offset.x, offset.y) == pytest.approx((0, 0), abs=0.025)
+
+
+def test_bimanual_example_brings_each_hand_over_its_cube():
+    simulation = simulateExample("bimanual.scenic", maxSteps=200)
+    assert simulation.result.terminationType == TerminationType.terminatedByBehavior
+    records = simulation.result.records
+    # Each hand 10 cm above its cube, the left one after the right has moved.
+    assert tuple(records["leftOffset"]) == pytest.approx((0, 0, 0.1), abs=0.003)
+    assert tuple(records["rightOffset"]) == pytest.approx((0, 0, 0.1), abs=0.003)
+
+
+def test_two_robots_example_both_lift_without_meeting():
+    simulation = simulateExample("two_robots.scenic", maxSteps=200)
+    assert simulation is not None, "the KeepApart monitor rejected the simulation"
+    assert simulation.result.terminationType == TerminationType.scenarioComplete
+    assert all(lifted > 0.04 for lifted in simulation.result.records["lifted"])
 
 
 # Dexterous hands: the PandaDex robots' Inspire hands. Their finger joints

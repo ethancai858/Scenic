@@ -1,0 +1,32 @@
+"""A two-armed Baxter brings a hand over each cube, one arm after the other.
+
+Shows the ``arm`` argument that actions and behaviors need on a robot with
+more than one arm. Baxter's grippers start tilted about 45 deg from pointing
+down, and the library's moves keep the gripper's orientation, so this
+scenario reaches over the cubes without grasping them.
+"""
+
+model scenic.simulators.robosuite.model
+
+behavior Hover(obj, arm):
+    do OpenGripper(arm=arm)
+    do MoveEndEffectorTo(obj.position + (0, 0, 0.1), arm=arm)
+
+behavior HoverBoth():
+    do Hover(leftCube, "left")
+    do Hover(rightCube, "right")
+    terminate simulation
+
+table = new Table
+tableTop = table.position.z + table.height / 2
+
+# One cube on each side of the robot's centerline.
+leftCube = new Box with color (0, 0, 1),
+    at (Range(-0.05, 0.05), Range(0.1, 0.2), tableTop + 0.03)
+rightCube = new Box at (Range(-0.05, 0.05), Range(-0.2, -0.1), tableTop + 0.03)
+
+ego = new Robot on (-0.66, 0, 0), facing -90 deg, with robosuiteName "Baxter",
+    with behavior HoverBoth
+
+record final endEffectorPosition(ego, "left") - leftCube.position as leftOffset
+record final endEffectorPosition(ego, "right") - rightCube.position as rightOffset
