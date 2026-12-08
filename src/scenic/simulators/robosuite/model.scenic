@@ -37,6 +37,7 @@ step than Scenic counts for other timesteps, and Scenic warns when it does.
 """
 
 from scenic.simulators.robosuite.behaviors import *
+import scenic.simulators.robosuite.robot_shapes as _robotShapes
 
 from scenic.simulators.robosuite.simulator import RobosuiteSimulator
 import robosuite.models.objects as _objects
@@ -65,23 +66,44 @@ class RobosuiteObject:
 
 class Robot(RobosuiteObject):
     """A robot, any of robosuite's (``robosuite.ALL_ROBOTS``) but those NOTES.md
-    lists as unsupported, which the simulator rejects.
+    lists as unsupported, which are rejected.
 
-    Its base is the bottom of its Scenic box, so ``new Robot on (x, y, 0)``
+    Its shape is its exact collision geometry in its start pose, arms and
+    gripper included, shrunk by 1 mm (`scenic.simulators.robosuite.robot_shapes`),
+    so Scenic rejects scenes where it would start inside a table or another
+    robot. Like any Scenic object, its ``position`` is the center of its
+    shape's bounding box, which is not robosuite's base: use
+    `robotPositionFor` to place a robot by its base. ``new Robot on (x, y, 0)``
     stands it on the floor, and it faces along its yaw like any Scenic object.
     Only the base yaw is used; robot bases cannot be pitched or rolled.
+
+    The shapes have 10,000 to 50,000 faces, so a robot near another object
+    makes each sample slower than a box would (see NOTES.md).
 
     Properties:
         robosuiteName (str): The robosuite robot type, e.g. ``"Sawyer"``.
         gripper (str): The robosuite gripper type, or ``"default"`` for the
-            robot's own.
+            robot's own. Other grippers' shapes are built when first used,
+            which takes about 2 s.
+        centerToRobosuiteBase (`Vector`): From ``position`` to robosuite's base
+            point (what robosuite places), in the robot's own frame (+y
+            forward). Set from the shape.
     """
     robosuiteName: "Panda"
     gripper: "default"
     isRobot: True
-    width: 0.2
-    length: 0.2
-    height: 1.0
+    shape: _robotShapes.robotShape(self.robosuiteName, self.gripper)
+    centerToRobosuiteBase: _robotShapes.centerToRobosuiteBase(self.robosuiteName, self.gripper)
+    # The base touches the floor, not the shape's lowest point. `on` doesn't
+    # turn baseOffset with the object, so only the height is used.
+    baseOffset: Vector(0, 0, self.centerToRobosuiteBase.z)
+
+def robotPositionFor(base, yaw, robosuiteName="Panda", gripper="default"):
+    """The ``position`` that puts a Robot's robosuite base point at ``base``
+    when it faces ``yaw``, e.g. ``new Robot at robotPositionFor((-0.56, 0, 0),
+    -90 deg), facing -90 deg`` for Lift's placement."""
+    offset = _robotShapes.centerToRobosuiteBase(robosuiteName, gripper)
+    return Vector(*base) - offset.rotatedBy(yaw)
 
 class Table(RobosuiteObject):
     """The table top. Defaults are Lift's table: 0.8 x 0.8 x 0.05 m, top at z = 0.8.

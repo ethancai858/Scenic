@@ -41,7 +41,7 @@ cubeB = new Box with width 0.05, with length 0.05, with height 0.05,
 # Closer, and the open fingers can catch cubeB on the way down to cubeA.
 require (distance from cubeA to cubeB) > 0.12
 
-ego = new Robot on (-0.16 - table.width / 2, 0, 0), facing -90 deg,
+ego = new Robot at robotPositionFor((-0.16 - table.width / 2, 0, 0), -90 deg), facing -90 deg,
     with behavior Stack(cubeA, cubeB)
 
 record final cubeA.position - cubeB.position as offset

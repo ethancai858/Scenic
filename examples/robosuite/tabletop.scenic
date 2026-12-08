@@ -12,8 +12,9 @@ tableTop = table.position.z + table.height / 2
 
 # Any one-armed robot that stands on the floor, 0.16 m behind the table's
 # near edge like Lift's.
-ego = new Robot on (-0.16 - table.width / 2, 0, 0), facing -90 deg,
-    with robosuiteName Uniform("Panda", "Sawyer", "IIWA", "Jaco", "Kinova3", "UR5e", "XArm7")
+robot = Uniform("Panda", "Sawyer", "IIWA", "Jaco", "Kinova3", "UR5e", "XArm7")
+ego = new Robot at robotPositionFor((-0.16 - table.width / 2, 0, 0), -90 deg, robot),
+    facing -90 deg, with robosuiteName robot
 
 # The groceries stand anywhere on the table's top, in random sizes.
 can = new Can on table, with height Range(0.07, 0.09)

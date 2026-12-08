@@ -1,0 +1,171 @@
+"""Build exact collision meshes for robosuite robots (see `robot_shapes`).
+
+A robot's mesh is the union of the convex hulls of its MuJoCo collision geoms
+(MuJoCo collides mesh geoms as their hulls), at its start pose, shrunk by
+`SHRINK` so that robosuite's own flush placements (Lift's Panda pedestal
+against the table) don't count as overlaps. Meshes are in the robot's Scenic
+frame (+y forward), with robosuite's base point (what ``set_base_xpos``
+places) at the origin.
+
+Run ``python -m scenic.simulators.robosuite.robot_meshes`` after a robosuite
+upgrade to regenerate the shipped meshes.
+"""
+
+from __future__ import annotations
+
+import bz2
+
+import mujoco
+import numpy as np
+import robosuite
+from robosuite.environments.manipulation.manipulation_env import ManipulationEnv
+from robosuite.models.arenas import EmptyArena
+from robosuite.models.tasks import ManipulationTask
+from scipy.optimize import linprog
+from scipy.spatial import ConvexHull, HalfspaceIntersection
+import trimesh
+
+from scenic.simulators.robosuite.robot_shapes import meshPath
+from scenic.simulators.robosuite.simulator import _UNSUPPORTED, _checkArmsAreOscPose
+
+SHRINK = 0.001  # metres
+_CIRCLE_SEGMENTS = 32
+
+
+class _RobotOnlyEnv(ManipulationEnv):
+    """A robosuite env holding one robot and nothing else."""
+
+    def _load_model(self) -> None:
+        super()._load_model()
+        self.model = ManipulationTask(
+            mujoco_arena=EmptyArena(),
+            mujoco_robots=[robot.robot_model for robot in self.robots],
+        )
+
+    def reward(self, action=None) -> float:
+        return 0.0
+
+
+def supportedRobots() -> list[str]:
+    return sorted(name for name in robosuite.ALL_ROBOTS if name not in _UNSUPPORTED)
+
+
+def _unitSphere() -> np.ndarray:
+    """Vertices of an icosphere scaled so that it contains the unit sphere."""
+    sphere = trimesh.creation.icosphere(subdivisions=3)
+    inner = np.abs((sphere.face_normals * sphere.triangles_center).sum(1)).min()
+    return sphere.vertices / inner
+
+
+def _geomPoints(model, data, geom: int) -> np.ndarray:
+    """World-frame points whose hull contains a collision geom."""
+    kind, size = model.geom_type[geom], model.geom_size[geom]
+    if kind == mujoco.mjtGeom.mjGEOM_MESH:
+        mesh = model.geom_dataid[geom]
+        start = model.mesh_vertadr[mesh]
+        local = model.mesh_vert[start : start + model.mesh_vertnum[mesh]]
+    elif kind == mujoco.mjtGeom.mjGEOM_BOX:
+        corners = [(x, y, z) for x in (-1, 1) for y in (-1, 1) for z in (-1, 1)]
+        local = np.array(corners) * size
+    elif kind == mujoco.mjtGeom.mjGEOM_SPHERE:
+        local = _unitSphere() * size[0]
+    elif kind == mujoco.mjtGeom.mjGEOM_ELLIPSOID:
+        local = _unitSphere() * size
+    elif kind == mujoco.mjtGeom.mjGEOM_CAPSULE:
+        ball = _unitSphere() * size[0]
+        local = np.vstack([ball + (0, 0, size[1]), ball - (0, 0, size[1])])
+    elif kind == mujoco.mjtGeom.mjGEOM_CYLINDER:
+        angles = np.linspace(0, 2 * np.pi, _CIRCLE_SEGMENTS, endpoint=False)
+        radius = size[0] / np.cos(np.pi / _CIRCLE_SEGMENTS)  # polygon contains circle
+        ring = np.c_[radius * np.cos(angles), radius * np.sin(angles), 0 * angles]
+        local = np.vstack([ring + (0, 0, size[1]), ring - (0, 0, size[1])])
+    else:
+        raise ValueError(f"no hull for MuJoCo geom type {kind}")
+    return local @ data.geom_xmat[geom].reshape(3, 3).T + data.geom_xpos[geom]
+
+
+def _distinct(points: np.ndarray) -> np.ndarray:
+    """Points merged to 0.01 mm: closer ones make degenerate hulls."""
+    return np.unique(np.round(points, 5), axis=0)
+
+
+def _shrunkHull(points: np.ndarray, shrink: float) -> trimesh.Trimesh:
+    """The convex hull of ``points`` with every face moved ``shrink`` inward.
+
+    A piece thinner than ``2 * shrink`` shrinks by a quarter of its thickness
+    instead, so it doesn't vanish.
+    """
+    hull = ConvexHull(_distinct(points))
+    normals, offsets = hull.equations[:, :3], hull.equations[:, 3]  # n.x + c <= 0
+    # Chebyshev center: the deepest point, at depth r, maximizing r.
+    deepest = linprog(
+        c=[0, 0, 0, -1],
+        A_ub=np.c_[normals, np.ones(len(normals))],
+        b_ub=-offsets,
+        bounds=[(None, None)] * 3 + [(0, None)],
+    )
+    center, depth = deepest.x[:3], deepest.x[3]
+    shrink = min(shrink, depth / 2)
+    corners = HalfspaceIntersection(hull.equations + [0, 0, 0, shrink], center)
+    # Several faces meeting at a corner give near-copies of it.
+    return trimesh.convex.convex_hull(_distinct(corners.intersections))
+
+
+def _collisionGeoms(model, rootBody: int) -> list[int]:
+    def inRobot(body):
+        while body:
+            if body == rootBody:
+                return True
+            body = model.body_parentid[body]
+        return False
+
+    return [
+        geom
+        for geom in range(model.ngeom)
+        if (model.geom_contype[geom] or model.geom_conaffinity[geom])
+        and inRobot(model.geom_bodyid[geom])
+    ]
+
+
+def buildRobotMesh(robotName: str, gripper: str = "default") -> trimesh.Trimesh:
+    """Build a robot's shape from robosuite (a few seconds)."""
+    _checkArmsAreOscPose(robotName)
+    env = _RobotOnlyEnv(
+        robots=[robotName],
+        gripper_types=[gripper],
+        has_renderer=False,
+        has_offscreen_renderer=False,
+        use_camera_obs=False,
+    )
+    try:
+        env.reset()
+        start = env.sim.data.qpos.copy()
+        env.reset()
+        # The shape is of the start pose, so it must be the same every episode.
+        assert np.array_equal(
+            start, env.sim.data.qpos
+        ), "robosuite randomized the start pose"
+        robotModel = env.robots[0].robot_model
+        model, data = env.sim.model._model, env.sim.data._data
+        root = model.body(robotModel.root_body).id
+        # Robosuite's base point. The robot is unturned, so the root body's
+        # frame is the world's.
+        assert np.allclose(data.xmat[root], np.eye(3).ravel()), "robot is turned"
+        base = data.xpos[root] + robotModel.bottom_offset
+        # Robosuite robots face +x; Scenic objects face +y.
+        toScenic = np.array([[0, -1, 0], [1, 0, 0], [0, 0, 1]])
+        hulls = [
+            _shrunkHull((_geomPoints(model, data, geom) - base) @ toScenic.T, SHRINK)
+            for geom in _collisionGeoms(model, root)
+        ]
+    finally:
+        env.close()
+    return trimesh.boolean.union(hulls, engine="manifold")
+
+
+if __name__ == "__main__":
+    for name in supportedRobots():
+        mesh = buildRobotMesh(name)
+        with bz2.open(meshPath(name), "wt") as file:
+            file.write(trimesh.exchange.obj.export_obj(mesh, digits=8))
+        print(f"{name}: {len(mesh.faces)} faces, volume {mesh.is_volume}")

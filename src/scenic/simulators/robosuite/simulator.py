@@ -154,8 +154,8 @@ class ScenicRobosuiteEnv(ManipulationEnv):
 
         self.robotFor = dict(zip(_robotsIn(self.scene), self.robots))
         for obj, robot in self.robotFor.items():
-            # Scenic positions the robot's box center; robosuite, its base.
-            base = obj.position - (0, 0, obj.height / 2)
+            # Scenic positions the robot's shape's center; robosuite, its base.
+            base = obj.position + obj.centerToRobosuiteBase.rotatedBy(obj.orientation)
             robot.robot_model.set_base_xpos(scenicToRobosuitePosition(base))
             robot.robot_model.set_base_ori([0, 0, scenicToRobosuiteRobotYaw(obj.yaw)])
 

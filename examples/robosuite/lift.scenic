@@ -5,7 +5,7 @@ model scenic.simulators.robosuite.model
 table = new Table
 
 # Lift puts the robot base 0.16 m behind the table's near edge, facing +x.
-ego = new Robot on (-0.16 - table.width / 2, 0, 0), facing -90 deg
+ego = new Robot at robotPositionFor((-0.16 - table.width / 2, 0, 0), -90 deg), facing -90 deg
 
 # Lift's cube: half-sizes uniform in [0.020, 0.022] per axis, centered within
 # 3 cm of the table center, 1 cm above the table top, any yaw.

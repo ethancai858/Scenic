@@ -33,8 +33,10 @@ otherCube = new Box with color (0, 0, 1),
 # Far enough apart that the grippers, going straight to them, keep clear.
 require (distance from egoCube to otherCube) > 0.2
 
-ego = new Robot on (-edge, 0, 0), facing toward table, with behavior PickUp(egoCube)
-other = new Robot on (edge, 0, 0), facing toward table, with behavior PickUp(otherCube)
+ego = new Robot at robotPositionFor((-edge, 0, 0), -90 deg), facing -90 deg,
+    with behavior PickUp(egoCube)
+other = new Robot at robotPositionFor((edge, 0, 0), 90 deg), facing 90 deg,
+    with behavior PickUp(otherCube)
 
 require monitor KeepApart(ego, other, 0.15)
 terminate when egoCube.position.z > tableTop + 0.04 and otherCube.position.z > tableTop + 0.04

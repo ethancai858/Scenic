@@ -25,7 +25,8 @@ leftCube = new Box with color (0, 0, 1),
     on (Range(-0.05, 0.05), Range(0.1, 0.2), tableTop)
 rightCube = new Box on (Range(-0.05, 0.05), Range(-0.2, -0.1), tableTop)
 
-ego = new Robot on (-0.66, 0, 0), facing -90 deg, with robosuiteName "Baxter",
+ego = new Robot at robotPositionFor((-0.66, 0, 0), -90 deg, "Baxter"), facing -90 deg,
+    with robosuiteName "Baxter",
     with behavior HoverBoth
 
 record final endEffectorPosition(ego, "left") - leftCube.position as leftOffset

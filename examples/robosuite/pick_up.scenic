@@ -24,7 +24,7 @@ cube = new Box at (Range(-0.03, 0.03), Range(-0.03, 0.03), tableTop + 0.03),
     facing Range(0, 360) deg
 
 # Lift's robot, but along the table's other side.
-ego = new Robot on (0, -0.16 - table.width / 2, 0), facing toward table,
+ego = new Robot at robotPositionFor((0, -0.16 - table.width / 2, 0), 0 deg), facing 0 deg,
     with behavior PickUp(cube)
 
 # Lift's success: the cube 4 cm above the table top.

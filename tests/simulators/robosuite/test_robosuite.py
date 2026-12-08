@@ -57,7 +57,7 @@ def test_cube_starts_at_scenic_pose_and_rests_on_table():
         """
         model scenic.simulators.robosuite.model
         new Table
-        new Robot on (-0.56, 0, 0), facing -90 deg
+        new Robot at robotPositionFor((-0.56, 0, 0), -90 deg), facing -90 deg
         cube = new Box at (0.1, 0.1, 0.85), facing 30 deg
         record initial cube.position as start
         record final cube.position as end
@@ -127,7 +127,7 @@ def test_free_object_of_random_size_rests_on_table_where_placed(cls, size, rolls
         f"""
         model scenic.simulators.robosuite.model
         new Table
-        new Robot on (-0.56, 0, 0), facing -90 deg
+        new Robot at robotPositionFor((-0.56, 0, 0), -90 deg), facing -90 deg
         # 5 mm above the table top, which is at z = 0.8.
         obj = new {cls} {size}, facing 30 deg, on (0.05, -0.05, 0.805)
         record initial (obj.width, obj.length, obj.height) as size
@@ -162,7 +162,7 @@ def test_box_friction_decides_whether_tilted_box_tips_or_slides(
         f"""
         model scenic.simulators.robosuite.model
         new Table with friction (0.01, 0.005, 0.0001)
-        new Robot on (-0.56, 0, 0), facing -90 deg
+        new Robot at robotPositionFor((-0.56, 0, 0), -90 deg), facing -90 deg
         # Pitched 30 deg, its lowest edge 3 mm above the table top at z = 0.8.
         box = new Box with width 0.02, with length 0.02, with height 0.16,
             with friction ({friction}, 0.005, 0.0001),
@@ -197,7 +197,7 @@ def test_primitive_mass_follows_its_density(monkeypatch, cls, size, volume):
         f"""
         model scenic.simulators.robosuite.model
         new Table
-        new Robot on (-0.56, 0, 0), facing -90 deg
+        new Robot at robotPositionFor((-0.56, 0, 0), -90 deg), facing -90 deg
         new {cls} {size}, with density 300, on (0.1, 0, 0.8)
         """,
         maxSteps=2,
@@ -255,7 +255,7 @@ def test_end_effector_moves_toward_robot_forward(
             while True:
                 take MoveEndEffectorAction((1, 0, 0))
         new Table
-        ego = new Robot on {position}, facing {facing}, with behavior Forward
+        ego = new Robot at robotPositionFor({position}, {facing}), facing {facing}, with behavior Forward
         """,
         maxSteps=15,
     )
@@ -269,7 +269,7 @@ def tableAndRobot():
             """
             model scenic.simulators.robosuite.model
             new Table
-            new Robot on (-0.56, 0, 0), facing -90 deg
+            new Robot at robotPositionFor((-0.56, 0, 0), -90 deg), facing -90 deg
             """
         ),
         params={"render": False},
@@ -338,7 +338,7 @@ def test_failed_setup_raises_its_own_error_and_next_simulation_runs():
             """
             model scenic.simulators.robosuite.model
             new Table
-            new Robot on (-0.56, 0, 0), facing -90 deg, with gripper "NoSuchGripper"
+            new Robot at robotPositionFor((-0.56, 0, 0), -90 deg), facing -90 deg, with gripper "NoSuchGripper"
             """,
             maxSteps=1,
         )
@@ -351,7 +351,8 @@ def test_idle_tiago_holds_its_torso():
         """
         model scenic.simulators.robosuite.model
         new Table
-        ego = new Robot on (-0.9, 0, 0), facing -90 deg, with robosuiteName "Tiago"
+        ego = new Robot at robotPositionFor((-0.9, 0, 0), -90 deg, "Tiago"), facing -90 deg,
+            with robosuiteName "Tiago"
         record initial endEffectorPosition(ego, "right") as start
         record final endEffectorPosition(ego, "right") as end
         """,
@@ -382,7 +383,7 @@ def test_gripper_behaviors_return_with_fingers_moved(timestep):
                 do CloseGripper()
                 terminate simulation
             new Table
-            ego = new Robot on (-0.56, 0, 0), facing -90 deg, with behavior Grip
+            ego = new Robot at robotPositionFor((-0.56, 0, 0), -90 deg), facing -90 deg, with behavior Grip
             """
         ),
         params={"render": False},
@@ -417,7 +418,7 @@ def test_gripper_command_lasts_one_step():
             while True:
                 wait
         new Table
-        ego = new Robot on (-0.56, 0, 0), facing -90 deg, with behavior GripOnce
+        ego = new Robot at robotPositionFor((-0.56, 0, 0), -90 deg), facing -90 deg, with behavior GripOnce
         """,
         maxSteps=20,
     )
@@ -440,7 +441,7 @@ def test_move_end_effector_to_reaches_world_point(position, facing):
             do MoveEndEffectorTo((0.05, 0.1, 0.95))
             terminate simulation
         new Table
-        ego = new Robot on {position}, facing {facing}, with behavior Reach
+        ego = new Robot at robotPositionFor({position}, {facing}), facing {facing}, with behavior Reach
         record final endEffectorPosition(ego) as reached
         """,
         maxSteps=100,
@@ -459,7 +460,8 @@ def test_arm_argument_moves_only_that_arm_and_gripper():
             while True:
                 take MoveEndEffectorAction((0, 0, 1), arm="left"), CloseGripperAction("left")
         new Table
-        ego = new Robot on (-0.66, 0, 0), facing -90 deg, with robosuiteName "Baxter",
+        ego = new Robot at robotPositionFor((-0.66, 0, 0), -90 deg, "Baxter"), facing -90 deg,
+            with robosuiteName "Baxter",
             with behavior RaiseLeft
         record initial endEffectorPosition(ego, "left") as leftStart
         record final endEffectorPosition(ego, "left") as leftEnd
@@ -479,8 +481,8 @@ def test_arm_argument_moves_only_that_arm_and_gripper():
 @pytest.mark.parametrize(
     "robot, action",
     [
-        ("", 'CloseGripperAction(arm="left")'),  # the Panda has only a right arm
-        (', with robosuiteName "Baxter"', "CloseGripperAction()"),  # which arm?
+        ("Panda", 'CloseGripperAction(arm="left")'),  # it has only a right arm
+        ("Baxter", "CloseGripperAction()"),  # which arm?
     ],
 )
 def test_action_without_a_definite_arm_is_rejected(robot, action):
@@ -491,8 +493,8 @@ def test_action_without_a_definite_arm_is_rejected(robot, action):
             behavior Grip():
                 take {action}
             new Table
-            ego = new Robot on (-0.66, 0, 0), facing -90 deg{robot},
-                with behavior Grip
+            ego = new Robot at robotPositionFor((-0.66, 0, 0), -90 deg, "{robot}"),
+                facing -90 deg, with robosuiteName "{robot}", with behavior Grip
             """,
             maxSteps=2,
         )
@@ -507,7 +509,7 @@ def test_move_end_effector_to_accepts_numpy_target():
             do MoveEndEffectorTo(np.array([0.05, 0.1, 0.95]))
             terminate simulation
         new Table
-        ego = new Robot on (-0.56, 0, 0), facing -90 deg, with behavior Reach
+        ego = new Robot at robotPositionFor((-0.56, 0, 0), -90 deg), facing -90 deg, with behavior Reach
         record final endEffectorPosition(ego) as reached
         """,
         maxSteps=100,
@@ -529,7 +531,7 @@ def test_move_end_effector_to_rejects_bad_arguments(arguments, message):
             behavior Reach():
                 do MoveEndEffectorTo((0.05, 0.1, 0.95), {arguments})
             new Table
-            ego = new Robot on (-0.56, 0, 0), facing -90 deg, with behavior Reach
+            ego = new Robot at robotPositionFor((-0.56, 0, 0), -90 deg), facing -90 deg, with behavior Reach
             """,
             maxSteps=5,
         )
@@ -546,7 +548,7 @@ def test_move_end_effector_to_resumes_after_interrupt_moves_arm():
                 do MoveEndEffectorTo((-0.1, 0, 1.1))
             terminate simulation
         new Table
-        ego = new Robot on (-0.56, 0, 0), facing -90 deg, with behavior Reach
+        ego = new Robot at robotPositionFor((-0.56, 0, 0), -90 deg), facing -90 deg, with behavior Reach
         record final endEffectorPosition(ego) as reached
         """,
         maxSteps=200,
@@ -564,7 +566,7 @@ def test_move_end_effector_to_unreachable_point_times_out():
             behavior Reach():
                 do MoveEndEffectorTo((2, 0, 0.9))
             new Table
-            ego = new Robot on (-0.56, 0, 0), facing -90 deg, with behavior Reach
+            ego = new Robot at robotPositionFor((-0.56, 0, 0), -90 deg), facing -90 deg, with behavior Reach
             """,
             maxSteps=200,
         )
@@ -644,7 +646,8 @@ def test_dexterous_hand_holds_its_last_command(robot, place, arm, closed, then):
         def fingers(robot):  # mean bend, leaving out the thumb's rotation
             return robot.sim.data.qpos[robot._ref_gripper_joint_pos_indexes["{arm}"][1:]].mean()
         new Table
-        ego = new Robot on {place}, with robosuiteName "{robot}", with behavior Grip
+        ego = new Robot at robotPositionFor({place}, -90 deg, "{robot}"), facing -90 deg,
+            with robosuiteName "{robot}", with behavior Grip
         record final fingers(ego.robosuiteObject) as fingers
         """,
         maxSteps=300,
@@ -660,9 +663,9 @@ def test_two_robots_both_reach_their_points():
         behavior Reach(target):
             do MoveEndEffectorTo(target)
         new Table
-        ego = new Robot on (-0.56, 0, 0), facing -90 deg,
+        ego = new Robot at robotPositionFor((-0.56, 0, 0), -90 deg), facing -90 deg,
             with behavior Reach((-0.2, 0.1, 1.0))
-        other = new Robot on (0.56, 0, 0), facing 90 deg,
+        other = new Robot at robotPositionFor((0.56, 0, 0), 90 deg), facing 90 deg,
             with behavior Reach((0.2, -0.1, 1.0))
         record final endEffectorPosition(ego) as ego
         record final endEffectorPosition(other) as other
