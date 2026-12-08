@@ -11,16 +11,13 @@ import numpy as np
 from scenic.simulators.robosuite.actions import *
 from scenic.simulators.robosuite.actions import _arm
 
-behavior _MoveGripperFully(action, arm):
-    """Repeat a gripper action until the fingers stop moving.
+# Metres the goal is set ahead at a command of 1 (OSC_POSE's default; IK arms too).
+_MAX_STEP = 0.05
 
-    Robosuite moves a gripper's command only part of the way per step, so one
-    action does not open or close it. The command's ramp counts steps but the
-    fingers move in seconds, so at high control rates the command reaches its
-    limit before the fingers have moved: wait for both. Stopped means no
-    finger joint moved more than 1 mm (or 1 mrad) in the last 0.1 s, which
-    every gripper reached at 10-500 Hz, open, closed or closed on an object.
-    """
+behavior _MoveGripperFully(action, arm):
+    """Repeat a gripper action until its command stops ramping and the fingers
+    stop moving (no joint moves 1 mm or 1 mrad in 0.1 s). See NOTES.md,
+    "Behaviors"."""
     robot = self.robosuiteObject
     arm = _arm(self, arm)
     gripper = robot.gripper[arm]
@@ -47,23 +44,17 @@ behavior CloseGripper(arm=None):
 behavior MoveEndEffectorTo(target, tolerance=0.001, arm=None):
     """Move the end effector in a straight line to a point in world coordinates.
 
-    Steers toward ``target`` at up to the controller's maximum speed, slowing
-    down within one step's travel of it (for stability), and returns once within ``tolerance``
-    metres. The gripper and the end effector's orientation are left as they
-    are.
+    Slows down within one step's travel of ``target`` (for stability) and
+    returns once within ``tolerance`` metres. The gripper and the end
+    effector's orientation are left as they are.
 
-    Raises `ManipulatorTimeout` once the target looks out of reach: when the
-    end effector ends up 5 cm farther from it than its closest approach (out
-    of reach, robosuite's controller can swing the arm across the table), or
-    when its closest approach has not shrunk by a tenth in 3 seconds (it is
-    blocked or stuck). Tuned on six arms at 10-50 Hz: no reachable target
-    tripped either check.
+    Raises `ManipulatorTimeout` if the end effector ends up 5 cm farther from
+    the target than its closest approach, or gets no closer by a tenth in 3
+    seconds (NOTES.md, "Behaviors").
     """
     if tolerance <= 0:
         raise ValueError(f"tolerance must be positive, not {tolerance}")
     target = Vector(*target)  # also accepts robosuite's numpy positions
-    # Metres the goal is set ahead at a command of 1 (OSC_POSE's default; IK arms too).
-    maxStep = 0.05
     window = round(3 / simulation().timestep)  # the arm's pace is set in seconds
     closest = []  # closest approach so far, after each step
     lastStep = None
@@ -83,5 +74,21 @@ behavior MoveEndEffectorTo(target, tolerance=0.001, arm=None):
         if len(closest) > window and closest[-1] > 0.9 * closest[-1 - window]:
             raise ManipulatorTimeout(
                 f"MoveEndEffectorTo stalled {closest[-1] * 1000:.1f} mm from the target")
-        translation = np.clip(worldToArmBase(self, error, arm) / maxStep, -1, 1)
+        translation = np.clip(worldToArmBase(self, error, arm) / _MAX_STEP, -1, 1)
+        take MoveEndEffectorAction(translation, arm=arm)
+
+behavior HoldPosition(arm=None):
+    """Hold the end effector where it is, against a load such as a held object.
+
+    Runs until stopped, e.g. ``do HoldPosition() for 2 seconds``. The
+    orientation is left free. See NOTES.md, "Uncommanded parts".
+    """
+    target = endEffectorPosition(self, arm)
+    aim = target
+    while True:
+        position = endEffectorPosition(self, arm)
+        # Integral term: creep the aim past the target to cancel the load's
+        # sag, capped so a blocked arm does not push ever harder.
+        aim = target + np.clip(aim - target + (target - position) / 20, -_MAX_STEP, _MAX_STEP)
+        translation = np.clip(worldToArmBase(self, aim - position, arm) / _MAX_STEP, -1, 1)
         take MoveEndEffectorAction(translation, arm=arm)

@@ -1,14 +1,9 @@
 """Actions for agents in the robosuite model.
 
 Arms use robosuite's OSC_POSE controller with delta input, and every command
-lasts one step.
-
-An arm no action commands holds up its own weight but gives way to any
-other load (a held object, a push) and stays where it was pushed, so a
-behavior that needs a loaded arm to stay put keeps commanding it, as
-`MoveEndEffectorTo` does until it returns. Torsos and heads on absolute
-input (Tiago's) are held at their start pose, and grippers hold their last
-command. Why: NOTES.md, "Uncommanded parts".
+lasts one step. An uncommanded arm gives way to loads such as a held object
+(use `HoldPosition`); torsos and heads hold their start pose and grippers
+their last command (NOTES.md, "Uncommanded parts").
 
 ``arm`` names one of the robot's ``robosuiteObject.arms``; it may be left out
 only for a one-armed robot.
@@ -48,18 +43,15 @@ def endEffectorPosition(agent: Object, arm: str | None = None) -> Vector:
 
 
 def worldToArmBase(agent: Object, vector, arm: str | None = None) -> np.ndarray:
-    """Rotate a world-frame vector into the frame an arm's commands are in.
-
-    OSC_POSE reads its deltas in the arm's base frame, which turns with the
-    robot's yaw.
-    """
+    """Rotate a world-frame vector into the arm's base frame, where OSC_POSE
+    reads its deltas."""
     controller = agent.robosuiteObject.composite_controller
     _, rotation = controller.get_controller_base_pose(_arm(agent, arm))
     return rotation.T.dot(np.array(list(vector), dtype=float))
 
 
-# Hands whose command is a finger pose rather than a nudge: an uncommanded
-# step's 0 lets the fingers relax open, so the simulator repeats the last command.
+# Hands commanded by finger pose, which the simulator repeats (NOTES.md,
+# "Dexterous hands").
 _POSE_HANDS = (InspireLeftHand, InspireRightHand)
 
 
@@ -80,15 +72,11 @@ class MoveEndEffectorAction(RobotAction):
     """Move a robot's end effector for one step (robosuite OSC_POSE, delta input).
 
     Args:
-        translation: (dx, dy, dz) in the arm's base frame (+x is the arm
-            base's forward: the robot's forward, except Baxter's arms, which
-            point 45 deg outward), each in [-1, 1]; larger values are clipped.
-            1 sets the controller's goal 0.05 m ahead of the end effector by
-            default; the arm follows at its own pace, about 0.25 m/s for the
-            Panda at any timestep.
+        translation: (dx, dy, dz) in the arm's base frame (+x forward; Baxter's
+            arms point 45 deg outward), each in [-1, 1]; 1 sets the goal 0.05 m
+            ahead (the Panda follows at about 0.25 m/s).
         rotation: axis-angle (ax, ay, az) in the arm's base frame, each in
-            [-1, 1]; 1 sets the goal 0.5 rad ahead by default, and the arm
-            turns well short of that in one step.
+            [-1, 1]; 1 sets the goal 0.5 rad ahead.
         arm: The arm to move; needed only if the robot has more than one.
     """
 
@@ -111,14 +99,8 @@ class MoveEndEffectorAction(RobotAction):
 
 
 class _GripperAction(RobotAction):
-    """Move a robot's gripper one step: robosuite moves it by the gripper's
-    ``speed`` (0.2 of its range for the Panda) per step toward the command,
-    so opening or closing fully takes several steps (the `OpenGripper` and
-    `CloseGripper` behaviors). With no gripper action, the gripper holds its
-    last command. Dexterous hands (the PandaDex robots' Inspire hands) instead
-    take a finger pose (the signs of the hand's ``grasp_qpos``) and move to it
-    over about a second; the simulator repeats it until the next gripper
-    action.
+    """Move a robot's gripper one step toward open or closed; opening or
+    closing fully takes several steps (`OpenGripper`, `CloseGripper`).
 
     Args:
         arm: The arm whose gripper to move; needed only if the robot has

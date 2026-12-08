@@ -93,7 +93,8 @@ box loses around the pedestal and the arms.
 
 robosuite assumes a policy or operator commands every part every step, and
 corrects what drifts. Scenic's actions command only some parts on some
-steps. Each robot keeps robosuite's default controller config, and what an
+steps. Each robot keeps robosuite's default controller config, except that
+torsos and heads go on absolute input (`_controllerConfig`), and what an
 uncommanded part does follows from that config:
 
 - **Arms** (OSC_POSE, delta input) are not held. A delta goal is the hand's
@@ -102,12 +103,22 @@ uncommanded part does follows from that config:
   where it was pushed. On a Panda, 2 s of 1 / 5 / 20 N moved the hand
   2.7 / 23 / 99 mm, and the offset grows for as long as the load stays.
   Following robosuite's design, a behavior that needs a loaded arm to stay
-  put keeps commanding it; the simulator adds no arm hold.
-- **Torsos and heads on absolute joint-position input** (Tiago's, robosuite's
-  default) read 0 as "go to joint angle 0": with all-zero actions Tiago's
-  torso fell from 0.057 to 0. The simulator resends the controller's start
-  goal (`holdCommands`), as robosuite's teleop does for the torso
-  (`Device.get_torso_action`).
+  put keeps commanding it; the simulator adds no arm hold. `HoldPosition`
+  is that behavior: it steers the hand back to where it started every step.
+  Steering alone (a goal at the target) leaves an offset that grows with the
+  load, 3.2 mm for a 0.5 kg cube on a Panda, so it adds an integral term
+  (gain 0.05), which brings the offset to 0.00 mm within about 100 steps. The
+  integral is capped at one step's travel (5 cm), so a blocked arm does not
+  push ever harder. Idle for 300 steps, that cube sank the hand 165 mm; held,
+  0.02 mm. Orientation is left free, as in `MoveEndEffectorTo` (the hand
+  turned 1.1 deg in 30 s under that cube). A robot runs one behavior, so a
+  two-armed robot cannot yet hold one arm while another behavior moves the
+  other.
+- **Torsos and heads on joint-position control** are put on absolute input,
+  which robosuite's Tiago config already uses. Absolute input reads 0 as
+  "go to joint angle 0": with all-zero actions Tiago's torso fell from 0.057
+  to 0. The simulator resends the controller's start goal (`holdCommands`),
+  as robosuite's teleop does for the torso (`Device.get_torso_action`).
 - **Grippers** hold their last command; the dexterous hands need theirs
   repeated (below).
 
@@ -117,7 +128,10 @@ Rejected alternatives:
   pose, so the arms' reaction drags the torso. During one right-arm reach on
   Tiago, delta let the torso and head stray up to 0.12 (m or rad) and the
   left hand 122 mm, for good; absolute input with the hold kept the left
-  hand within 1.4 mm. The GR1 humanoids had the same problem (below).
+  hand within 1.4 mm. PandaOmron's torso, on delta by default, drifted at
+  most 0.13 mm over `MoveEndEffectorTo` reaches, but 19 mm when the arm
+  was driven at full speed for 7.5 s out and back; on absolute, 0.01 mm. The
+  GR1 humanoids had the same problem (below).
 - **OSC's `goal_update_mode="desired"`** adds each delta to the previous goal,
   so a pushed arm springs back (20 N left 0.4 mm instead of 99 mm). robosuite
   turns it on only while a mobile base moves, and in 1.5.2 it is broken on a
@@ -127,9 +141,20 @@ Rejected alternatives:
   sideways (not understood), and a goal that piles up deltas would wind up
   under `MoveEndEffectorTo`, which steers from the measured pose.
 
-PandaOmron's torso is still on robosuite's default delta input. The GR1
-code that switched it to absolute went with the humanoids; its stiff lift
-joint drifted only 0.02 mm without it.
+## Behaviors
+
+- **`OpenGripper`/`CloseGripper`.** robosuite moves a gripper's command only
+  part of the way per step, so one action doesn't open or close it. The ramp
+  counts steps but the fingers move in seconds, so at high control rates the
+  command reaches its limit before the fingers have moved; the behaviors wait
+  for both. "Stopped" (no finger joint moves more than 1 mm or 1 mrad in
+  0.1 s) was reached by every gripper at 10-500 Hz, open, closed, or closed
+  on an object.
+- **`MoveEndEffectorTo` timeouts.** Out of reach, robosuite's controller can
+  swing the arm across the table, so the behavior gives up once the end
+  effector is 5 cm farther from the target than its closest approach. It also
+  gives up when the closest approach hasn't shrunk by a tenth in 3 s (blocked
+  or stuck).
 
 ## Dexterous hands
 

@@ -152,17 +152,9 @@ def _controllerConfig(robotName: str) -> dict:
 class ScenicRobosuiteEnv(ManipulationEnv):
     """A robosuite env whose model is built from a Scenic scene.
 
-    Robosuite builds the MuJoCo model in ``_load_model``, which the env's
-    constructor calls; robosuite's own tasks override it the same way. Every
-    object's starting pose goes into the model, so ``reset()`` returns the
-    env to the scene.
-
-    Objects go into the env here, not one at a time in
-    `RobosuiteSimulation.createObjectInSimulator` as in other interfaces,
-    because MuJoCo compiles the model once: a body can't be added to it
-    afterwards without rebuilding the env. So the whole scene is built before
-    Scenic's per-object hook runs, and that hook only attaches the handles
-    kept here (``robotFor``, ``freeObjects``) to the Scenic objects.
+    The whole scene goes into the model here, in its starting poses, rather
+    than per object in `RobosuiteSimulation.createObjectInSimulator`: MuJoCo
+    compiles the model once, so bodies can't be added afterwards.
     """
 
     def __init__(self, scene: Scene, **kwargs) -> None:
@@ -270,11 +262,8 @@ class RobosuiteSimulation(Simulation):
             hard_reset=False,  # the env is built for this scene; don't rebuild it
         )
         self.env.reset()  # robosuite starts every episode with reset()
-        # The command each part gets on a step no action commands it. For most
-        # parts that is robosuite's 0 ("don't move"), but a torso or head on
-        # absolute joint-position input reads 0 as "go to joint angle 0", so it
-        # keeps resending its start goal, as robosuite's teleop does for the
-        # torso (Device.get_torso_action). Dexterous-hand actions add entries.
+        # Commands resent to parts no action commands, where robosuite's 0
+        # would move them (NOTES.md, "Uncommanded parts").
         self.holdCommands = {
             robot: {
                 part: controller.goal_qpos.copy()  # reset() set it to the start pose
@@ -287,16 +276,11 @@ class RobosuiteSimulation(Simulation):
         super().setup()  # calls createObjectInSimulator for each object
 
     def createObjectInSimulator(self, obj: Object) -> None:
-        # Every object is already in the env's model, in its starting pose.
-        # Only the attributes are set here: Scenic proxies obj just before this
-        # call, so they land on this simulation's copy. Set in the env, they
-        # would stay on the scene's objects after the env closes.
+        # The env already holds every object; set the handles here so they land
+        # on this simulation's proxy, not on the scene's objects.
         if obj.isRobot:
             obj.robosuiteObject = self.env.robotFor[obj]
-            # This step's commands per robot part ("right", "right_gripper", ...),
-            # filled by actions; a part with no command gets robosuite's 0, or
-            # its hold command (absolute joint-position parts and dexterous
-            # hands).
+            # This step's commands per part ("right", "right_gripper", ...).
             obj._partCommands = {}
         elif _isLoose(obj):
             obj.robosuiteObject = self.env.freeObjects[obj]

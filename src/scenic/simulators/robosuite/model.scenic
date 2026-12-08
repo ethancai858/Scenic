@@ -68,31 +68,20 @@ class RobosuiteObject:
     isTable: False
 
 class Robot(RobosuiteObject):
-    """A robot, any that ``robosuite.make`` builds
-    (``robosuite.robots.ROBOT_CLASS_MAPPING``) but those NOTES.md
-    lists as unsupported, which are rejected.
+    """A robosuite robot (any in ``robosuite.robots.ROBOT_CLASS_MAPPING`` but
+    those NOTES.md lists as unsupported).
 
-    Its shape is its exact collision geometry in its start pose, arms and
-    gripper included, shrunk by 1 mm (2 mm at most at a sharp corner;
-    `scenic.simulators.robosuite.robot_shapes`),
-    so Scenic rejects scenes where it would start inside a table or another
-    robot. Like any Scenic object, its ``position`` is the center of its
-    shape's bounding box, which is not robosuite's base: use
-    `robotPositionFor` to place a robot by its base. ``new Robot on (x, y, 0)``
-    stands it on the floor, and it faces along its yaw like any Scenic object.
-    Only the base yaw is used; robot bases cannot be pitched or rolled.
-
-    The shapes have 9,000 to 41,000 faces, so a robot near another object
-    makes each sample slower than a box would (see NOTES.md).
+    Its shape is its collision geometry in its start pose (NOTES.md, "Robot
+    shapes"). Its ``position`` is that shape's center, not robosuite's base:
+    use `robotPositionFor` to place it by its base, or ``new Robot on
+    (x, y, 0)`` to stand it on the floor. Only the yaw is used.
 
     Properties:
         robosuiteName (str): The robosuite robot type, e.g. ``"Sawyer"``.
         gripper (str): The robosuite gripper type, or ``"default"`` for the
-            robot's own. Other grippers' shapes are built when first used,
-            which takes 2-3 s. Pass it to `robotPositionFor` too.
+            robot's own. Pass it to `robotPositionFor` too.
         centerToRobosuiteBase (`Vector`): From ``position`` to robosuite's base
-            point (what robosuite places), in the robot's own frame (+y
-            forward). Set from the shape.
+            point, in the robot's own frame. Set from the shape.
     """
     robosuiteName: "Panda"
     gripper: "default"

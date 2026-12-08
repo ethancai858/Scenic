@@ -53,10 +53,8 @@ def supportedRobots() -> list[str]:
 
 
 def _sphere(radius: float) -> np.ndarray:
-    """Vertices of an icosphere that contains the sphere, with the fewest
-    subdivisions that keep it within 0.1 mm of the sphere, or 3 (within 0.46%
-    of the radius): a tiny sphere with hundreds of points shrinks into a
-    degenerate hull."""
+    """Vertices of the coarsest icosphere (at most 3 subdivisions) containing
+    the sphere within 0.1 mm; more points make a tiny sphere's hull degenerate."""
     for subdivisions in range(4):
         sphere = trimesh.creation.icosphere(subdivisions=subdivisions)
         inner = np.abs((sphere.face_normals * sphere.triangles_center).sum(1)).min()
