@@ -89,6 +89,48 @@ scene that rejects many samples becomes slow, a robot's
 `shape` can be replaced with a `BoxShape`, at the cost of the 17-33 cm that a
 box loses around the pedestal and the arms.
 
+## Uncommanded parts
+
+robosuite assumes a policy or operator commands every part every step, and
+corrects what drifts. Scenic's actions command only some parts on some
+steps. Each robot keeps robosuite's default controller config, and what an
+uncommanded part does follows from that config:
+
+- **Arms** (OSC_POSE, delta input) are not held. A delta goal is the hand's
+  measured pose plus the delta, so with a 0 command the arm holds up its own
+  weight (0.00 mm over 50 s idle) but gives way to any other load and stays
+  where it was pushed. On a Panda, 2 s of 1 / 5 / 20 N moved the hand
+  2.7 / 23 / 99 mm, and the offset grows for as long as the load stays.
+  Following robosuite's design, a behavior that needs a loaded arm to stay
+  put keeps commanding it; the simulator adds no arm hold.
+- **Torsos and heads on absolute joint-position input** (Tiago's, robosuite's
+  default) read 0 as "go to joint angle 0": with all-zero actions Tiago's
+  torso fell from 0.057 to 0. The simulator resends the controller's start
+  goal (`holdCommands`), as robosuite's teleop does for the torso
+  (`Device.get_torso_action`).
+- **Grippers** hold their last command; the dexterous hands need theirs
+  repeated (below).
+
+Rejected alternatives:
+
+- **Delta input for torsos and heads.** Its goal also follows the measured
+  pose, so the arms' reaction drags the torso. During one right-arm reach on
+  Tiago, delta let the torso and head stray up to 0.12 (m or rad) and the
+  left hand 122 mm, for good; absolute input with the hold kept the left
+  hand within 1.4 mm. The GR1 humanoids had the same problem (below).
+- **OSC's `goal_update_mode="desired"`** adds each delta to the previous goal,
+  so a pushed arm springs back (20 N left 0.4 mm instead of 99 mm). robosuite
+  turns it on only while a mobile base moves, and in 1.5.2 it is broken on a
+  fixed arm: `reset_goal()` leaves the goal in world coordinates while the
+  controller reads its base frame, which sent the hand about 970 mm off.
+  Even with the goal reset by hand, 30 steps of +x sent the hand 757 mm
+  sideways (not understood), and a goal that piles up deltas would wind up
+  under `MoveEndEffectorTo`, which steers from the measured pose.
+
+PandaOmron's torso is still on robosuite's default delta input. The GR1
+code that switched it to absolute went with the humanoids; its stiff lift
+joint drifted only 0.02 mm without it.
+
 ## Dexterous hands
 
 The PandaDex robots' Inspire hands take a finger pose (`SimpleGripController`),
