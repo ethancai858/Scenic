@@ -18,6 +18,7 @@ import warnings
 import numpy as np
 from robosuite import macros
 from robosuite.controllers import load_composite_controller_config
+from robosuite.controllers.parts.generic.joint_pos import JointPositionController
 from robosuite.environments.manipulation.manipulation_env import ManipulationEnv
 from robosuite.models.arenas import TableArena
 from robosuite.models.tasks import ManipulationTask
@@ -255,13 +256,17 @@ class RobosuiteSimulation(Simulation):
         # The command each part gets on a step no action commands it. For most
         # parts that is robosuite's 0 ("don't move"), but a part on absolute
         # joint-position control (Tiago's torso and head) reads 0 as "go to
-        # joint angle 0", so it holds its start pose instead. Grippers and
-        # mobile bases have no input_type. Dexterous-hand actions add entries.
+        # joint angle 0", so it keeps resending its start goal, as robosuite's
+        # teleop does for the torso (Device.get_torso_action). Delta input
+        # would not do: its goal is the measured pose plus the delta, so the
+        # arms' reaction drags the torso (the other hand strayed 12 cm in one
+        # reach). Dexterous-hand actions add entries.
         self.holdCommands = {
             robot: {
-                part: self.env.sim.data.qpos[controller.qpos_index]  # a copy: list index
+                part: controller.goal_qpos.copy()  # reset() set it to the start pose
                 for part, controller in robot.composite_controller.part_controllers.items()
-                if getattr(controller, "input_type", None) == "absolute"
+                if isinstance(controller, JointPositionController)
+                and controller.input_type == "absolute"
             }
             for robot in self.env.robots
         }
