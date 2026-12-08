@@ -197,23 +197,35 @@ class RobosuiteSimulator(Simulator):
 
     Args:
         render (bool): Whether to open an on-screen viewer.
+        real_time (bool): Whether to make each step last at least its timestep,
+            so the viewer plays at real speed.
     """
 
-    def __init__(self, render: bool = True) -> None:
+    def __init__(self, render: bool = True, real_time: bool = False) -> None:
         super().__init__()
         self.render = render
+        self.real_time = real_time
 
     def createSimulation(self, scene: Scene, **kwargs) -> RobosuiteSimulation:
-        return RobosuiteSimulation(scene, render=self.render, **kwargs)
+        return RobosuiteSimulation(
+            scene, render=self.render, real_time=self.real_time, **kwargs
+        )
 
 
 class RobosuiteSimulation(Simulation):
     """Subclass of `Simulation` for robosuite."""
 
     def __init__(
-        self, scene: Scene, *, render: bool, timestep: float | None, **kwargs
+        self,
+        scene: Scene,
+        *,
+        render: bool,
+        real_time: bool,
+        timestep: float | None,
+        **kwargs,
     ) -> None:
         self.render = render
+        self.real_time = real_time
         self.env = None
         timestep = 0.05 if timestep is None else timestep  # robosuite's 20 Hz
         _checkTimestep(timestep)
@@ -284,7 +296,7 @@ class RobosuiteSimulation(Simulation):
         for obj in robots:
             obj._partCommands = {}  # like robosuite, every command lasts one step
         self.env.step(action)  # also refreshes the viewer when render=True
-        if self.render:  # play the viewer at real speed, as other interfaces do
+        if self.real_time:
             time.sleep(max(0, self.timestep - (time.monotonic() - start)))
 
     def getProperties(self, obj: Object, properties: set[str]) -> dict[str, object]:

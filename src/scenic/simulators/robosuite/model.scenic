@@ -21,13 +21,14 @@ Robosuite's tasks are rebuilt as Scenic scenarios in examples/robosuite/
 (lift.scenic, stack.scenic), each recording its task's reward, e.g.
 ``record (1 if cube.position.z > 0.84 else 0) as reward``.
 
-The model defines one global parameter, whose default value can be overridden
+The model defines these global parameters, whose default values can be overridden
 in scenarios using the ``param`` statement or on the command line using the
 :option:`--param` option:
 
 Global Parameters:
-    render (bool): Whether to open robosuite's on-screen viewer, played at real
-        speed. Default true.
+    render (bool): Whether to open robosuite's on-screen viewer. Default true.
+    real_time (bool): Whether to make each step last at least its timestep, so
+        the viewer plays at real speed rather than as fast as it can. Default false.
 
 Robosuite simulates physics at 500 Hz, so use a timestep of 1/f seconds for
 an f that divides 500 (1, 2, 4, 5, 10, 20, 25, 50, 100, 125, 250 or 500 Hz);
@@ -58,7 +59,11 @@ except ModuleNotFoundError:
                            'from this scenario')
 
 param render = 1
-simulator RobosuiteSimulator(render=bool(globalParameters.render))
+param real_time = 0
+simulator RobosuiteSimulator(
+    render=bool(globalParameters.render),
+    real_time=bool(globalParameters.real_time),
+)
 
 class RobosuiteObject:
     """Abstract class for robosuite objects.
