@@ -1,7 +1,7 @@
 """A robot stacks one cube on another: Stack's task, solved by a scripted behavior.
 
 Shows behaviors calling behaviors with arguments, and a ``require`` with
-``distance`` keeping the cubes apart at the start so the gripper fits.
+``distance`` keeping the cubes far enough apart for the open gripper.
 """
 
 model scenic.simulators.robosuite.model
@@ -38,7 +38,8 @@ cubeB = new Box with width 0.05, with length 0.05, with height 0.05,
     with color (0, 1, 0),
     at (Range(-0.08, 0.08), Range(-0.08, 0.08), tableTop + 0.035),
     facing Range(0, 360) deg
-require (distance from cubeA to cubeB) > 0.08
+# Closer, and the open fingers can catch cubeB on the way down to cubeA.
+require (distance from cubeA to cubeB) > 0.12
 
 ego = new Robot on (-0.16 - table.width / 2, 0, 0), facing -90 deg,
     with behavior Stack(cubeA, cubeB)

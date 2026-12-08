@@ -20,10 +20,10 @@ behavior HoverBoth():
 table = new Table
 tableTop = table.position.z + table.height / 2
 
-# One cube on each side of the robot's centerline.
+# One cube on each side of the robot's centerline, resting on the table.
 leftCube = new Box with color (0, 0, 1),
-    at (Range(-0.05, 0.05), Range(0.1, 0.2), tableTop + 0.03)
-rightCube = new Box at (Range(-0.05, 0.05), Range(-0.2, -0.1), tableTop + 0.03)
+    on (Range(-0.05, 0.05), Range(0.1, 0.2), tableTop)
+rightCube = new Box on (Range(-0.05, 0.05), Range(-0.2, -0.1), tableTop)
 
 ego = new Robot on (-0.66, 0, 0), facing -90 deg, with robosuiteName "Baxter",
     with behavior HoverBoth
