@@ -19,7 +19,10 @@ Robots support the actions and behaviors automatically imported from
 
 Robosuite's tasks are rebuilt as Scenic scenarios in examples/robosuite/
 (lift.scenic, stack.scenic), each recording its task's reward, e.g.
-``record (1 if cube.position.z > 0.84 else 0) as reward``.
+``record (1 if cube.position.z > 0.84 else 0) as reward``. The other scenarios
+there script tasks from the actions and behaviors: pick_up.scenic,
+pick_and_place.scenic, place.scenic, bimanual.scenic and two_robots.scenic;
+tabletop.scenic is a random scene with no behaviors.
 
 The model defines these global parameters, whose default values can be overridden
 in scenarios using the ``param`` statement or on the command line using the

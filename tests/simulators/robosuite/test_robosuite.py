@@ -24,9 +24,11 @@ def simulate(code, maxSteps, timestep=None):
     return run(scenario, maxSteps, timestep)
 
 
-def simulateExample(name, maxSteps):
+def simulateExample(name, maxSteps, params={}):
     path = os.path.join(EXAMPLES, "robosuite", name)
-    return run(scenic.scenarioFromFile(path, params={"render": False}), maxSteps)
+    return run(
+        scenic.scenarioFromFile(path, params={"render": False, **params}), maxSteps
+    )
 
 
 def run(scenario, maxSteps, timestep=None):
@@ -178,7 +180,9 @@ def test_free_object_of_random_size_rests_on_table_where_placed(cls, size, rolls
 # larger friction of its two objects, so the box's own friction decides: with
 # grip its base stays put and it tips over about it; without grip its base
 # slides out and its center falls straight down.
-@pytest.mark.parametrize("friction, minShift, maxShift", [(1.0, 0.04, 0.08), (0.01, 0, 0.002)])
+@pytest.mark.parametrize(
+    "friction, minShift, maxShift", [(1.0, 0.04, 0.08), (0.01, 0, 0.002)]
+)
 def test_box_friction_decides_whether_tilted_box_tips_or_slides(
     friction, minShift, maxShift
 ):
@@ -203,7 +207,11 @@ def test_box_friction_decides_whether_tilted_box_tips_or_slides(
 @pytest.mark.parametrize(
     "cls, size, volume",
     [
-        ("Box", "with width 0.04, with length 0.05, with height 0.06", 0.04 * 0.05 * 0.06),
+        (
+            "Box",
+            "with width 0.04, with length 0.05, with height 0.06",
+            0.04 * 0.05 * 0.06,
+        ),
         ("Ball", "with width 0.06", math.pi / 6 * 0.06**3),
         ("Cylinder", "with width 0.04, with height 0.1", math.pi * 0.02**2 * 0.1),
     ],
@@ -338,7 +346,10 @@ def test_timestep_robosuite_cannot_simulate_warns(timestep, suggestion):
             'new Table\nnew Robot on (-0.66, 0, 0), with gripper "FourierRightHand"',
             "comes only with the GR1",
         ),
-        ('new Table\nnew Robot on (-0.9, 0, 0), with robosuiteName "SpotWithArm"', "falls over"),
+        (
+            'new Table\nnew Robot on (-0.9, 0, 0), with robosuiteName "SpotWithArm"',
+            "falls over",
+        ),
         (
             'new Table\nnew Robot on (-0.55, 0, 0), with robosuiteName "GR1"',
             "GR1 humanoids",
@@ -420,7 +431,9 @@ def test_gripper_behaviors_return_with_fingers_moved(timestep):
     def recordingStep(self):
         step(self)
         robot = self.env.robots[0]
-        fingers.append(self.env.sim.data.qpos[robot._ref_gripper_joint_pos_indexes["right"]][0])
+        fingers.append(
+            self.env.sim.data.qpos[robot._ref_gripper_joint_pos_indexes["right"]][0]
+        )
 
     try:
         with pytest.MonkeyPatch.context() as patch:
@@ -604,6 +617,20 @@ def test_tabletop_example_objects_stand_where_placed():
         assert resting.z - height / 2 == pytest.approx(0.8, abs=2e-3)
         assert (resting.x, resting.y) == pytest.approx((placed.x, placed.y), abs=3e-3)
         assert max(abs(resting.x), abs(resting.y)) < 0.4
+    assert simulation.env.robots[0].name == records["robot"]
+    # `facing toward ego` turns the cereal's front (+y) to the robot.
+    turn = records["cerealTurn"]
+    assert math.remainder(turn, 2 * math.pi) == pytest.approx(0, abs=0.02)
+
+
+def test_tabletop_example_samples_several_robot_types():
+    path = os.path.join(EXAMPLES, "robosuite", "tabletop.scenic")
+    scenario = scenic.scenarioFromFile(path, params={"render": False})
+    robots = {
+        scenario.generate(maxIterations=100)[0].egoObject.robosuiteName for _ in range(20)
+    }
+    # Seven equally likely types: 20 draws give fewer than three under once in 10^9.
+    assert len(robots) >= 3
 
 
 # The task examples compose the primitives the way a scenario would: grasp
@@ -636,6 +663,18 @@ def test_bimanual_example_brings_each_hand_over_its_cube():
     # and the idle left one can sink 1.5 mm while the right moves.
     assert tuple(records["leftOffset"]) == pytest.approx((0, 0, 0.1), abs=0.005)
     assert tuple(records["rightOffset"]) == pytest.approx((0, 0, 0.1), abs=0.005)
+
+
+def test_place_example_sets_cube_down_at_overridden_spot():
+    simulation = simulateExample(
+        "place.scenic", maxSteps=400, params={"placeX": 0.08, "placeY": -0.12}
+    )
+    assert simulation is not None, "a temporal requirement rejected the simulation"
+    assert simulation.result.terminationType == TerminationType.terminatedByBehavior
+    placed = simulation.result.records["placed"]
+    # Flat on the table top (z = 0.8): the 4 cm cube's center 2 cm up.
+    assert placed.z == pytest.approx(0.82, abs=0.002)
+    assert (placed.x, placed.y) == pytest.approx((0.08, -0.12), abs=0.01)
 
 
 def test_two_robots_example_both_lift_without_meeting():
