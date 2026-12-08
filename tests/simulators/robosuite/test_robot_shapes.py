@@ -73,8 +73,10 @@ def basePoint(simulation):
 def test_shipped_mesh_matches_a_fresh_build(robot):
     shipped, built = _robotMesh(robot, "default"), buildRobotMesh(robot)
     assert shipped.is_volume
-    assert shipped.bounds == pytest.approx(built.bounds, abs=1e-6)
-    assert shipped.volume == pytest.approx(built.volume, rel=1e-6)
+    # The builder snaps points to 0.01 mm; another machine may round one the
+    # other way. A changed build moves the bounds by about a millimetre.
+    assert shipped.bounds == pytest.approx(built.bounds, abs=5e-5)
+    assert shipped.volume == pytest.approx(built.volume, rel=1e-4)
 
 
 # robotPositionFor is how scenarios place a robot by its robosuite base.
