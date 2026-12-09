@@ -40,7 +40,7 @@ step than Scenic counts for other timesteps, and Scenic warns when it does.
 """
 
 from scenic.simulators.robosuite.behaviors import *
-import scenic.simulators.robosuite.robot_shapes as _robotShapes
+import scenic.simulators.robosuite.meshes.robot_shapes as _robotShapes
 
 from scenic.simulators.robosuite.simulator import RobosuiteSimulator
 import robosuite.models.objects as _objects

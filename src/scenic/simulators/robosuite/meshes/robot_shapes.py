@@ -1,6 +1,6 @@
 """Scenic shapes for robosuite robots: their exact collision geometry.
 
-Each supported robot's mesh, with its default gripper, ships in ``meshes/``
+Each supported robot's mesh, with its default gripper, ships beside this file
 (built by `robot_meshes`); a robot with another gripper has its mesh built on
 first use, which takes a few seconds. The meshes have 9,000 to 41,000 faces,
 so checking a robot against a nearby object costs more than checking two
@@ -22,7 +22,7 @@ from scenic.core.vectors import Vector
 
 def meshPath(robotName: str) -> Path:
     """Where a robot's shipped mesh (default gripper) is."""
-    return Path(__file__).parent / "meshes" / f"{robotName}.obj.bz2"
+    return Path(__file__).parent / f"{robotName}.obj.bz2"
 
 
 @functools.cache
@@ -38,7 +38,7 @@ def _robotMesh(robotName: str, gripper: str) -> trimesh.Trimesh:
             raise ValueError(f"{name!r} is not supported: {_UNSUPPORTED[name]}")
     if not meshPath(robotName).exists():
         raise ValueError(f"{robotName!r} is not a robot the interface supports")
-    from scenic.simulators.robosuite.robot_meshes import buildRobotMesh
+    from scenic.simulators.robosuite.meshes.robot_meshes import buildRobotMesh
 
     return buildRobotMesh(robotName, gripper)
 

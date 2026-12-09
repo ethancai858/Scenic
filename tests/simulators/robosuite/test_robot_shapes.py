@@ -12,12 +12,12 @@ import scenic
 from scenic.core.errors import InvalidScenarioError
 from scenic.core.regions import BoxRegion
 from scenic.core.vectors import Vector
-from scenic.simulators.robosuite.robot_meshes import (
+from scenic.simulators.robosuite.meshes.robot_meshes import (
     MAX_RETRACTION,
     buildRobotMesh,
     supportedRobots,
 )
-from scenic.simulators.robosuite.robot_shapes import _robotMesh
+from scenic.simulators.robosuite.meshes.robot_shapes import _robotMesh
 from scenic.simulators.robosuite.simulator import _UNSUPPORTED, RobosuiteSimulation
 
 ROBOTS = supportedRobots()

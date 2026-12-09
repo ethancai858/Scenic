@@ -7,7 +7,7 @@ against the table) don't count as overlaps. Meshes are in the robot's Scenic
 frame (+y forward), with robosuite's base point (what ``set_base_xpos``
 places) at the origin.
 
-Run ``python -m scenic.simulators.robosuite.robot_meshes`` after a robosuite
+Run ``python -m scenic.simulators.robosuite.meshes.robot_meshes`` after a robosuite
 upgrade to regenerate the shipped meshes.
 """
 
@@ -25,7 +25,7 @@ from scipy.optimize import linprog
 from scipy.spatial import ConvexHull, HalfspaceIntersection
 import trimesh
 
-from scenic.simulators.robosuite.robot_shapes import meshPath
+from scenic.simulators.robosuite.meshes.robot_shapes import meshPath
 from scenic.simulators.robosuite.simulator import _UNSUPPORTED, _checkArmsAreOscPose
 
 SHRINK = 0.001  # metres

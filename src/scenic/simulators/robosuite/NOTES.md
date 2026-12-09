@@ -42,7 +42,8 @@ A `Robot`'s shape is its exact collision geometry: the union of the convex
 hulls of its MuJoCo collision geoms (MuJoCo collides a mesh geom as its hull)
 in robosuite's start pose, which is the same every episode. The meshes ship in
 `meshes/`, one per supported robot with its default gripper, built by
-`robot_meshes.py`. Run `python -m scenic.simulators.robosuite.robot_meshes`
+`meshes/robot_meshes.py` and loaded by `meshes/robot_shapes.py`. Run
+`python -m scenic.simulators.robosuite.meshes.robot_meshes`
 after a robosuite upgrade; `test_shipped_mesh_matches_a_fresh_build` fails
 until you do. A robot given another `gripper` has its mesh built when first
 used (2-3 s).
