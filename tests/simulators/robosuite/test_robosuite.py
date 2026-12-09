@@ -15,6 +15,7 @@ from scenic.core.simulators import SimulatorInterfaceWarning, TerminationType
 from scenic.simulators.robosuite.actions import ManipulatorTimeout
 from scenic.simulators.robosuite.simulator import RobosuiteSimulation
 from scenic.simulators.robosuite.utils import collisionBox
+from tests.utils import pickle_test, sampleScene, tryPickling
 
 EXAMPLES = os.path.join(os.path.dirname(__file__), "..", "..", "..", "examples")
 
@@ -52,6 +53,19 @@ def endEffectorPath(monkeypatch):
 
     monkeypatch.setattr(RobosuiteSimulation, "step", recordingStep)
     return path
+
+
+def test_basic(loadLocalScenario):
+    scenario = loadLocalScenario("basic.scenic", params={"render": False})
+    simulation = run(scenario, maxSteps=3)
+    assert len(simulation.result.trajectory) == 4
+
+
+@pickle_test
+@pytest.mark.slow
+def test_pickle(loadLocalScenario):
+    scenario = tryPickling(loadLocalScenario("basic.scenic"))
+    tryPickling(sampleScene(scenario, maxIterations=100))
 
 
 def test_cube_starts_at_scenic_pose_and_rests_on_table():
