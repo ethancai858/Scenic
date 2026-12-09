@@ -76,12 +76,13 @@ def _unsupportedReason(robotName: str, gripper: str) -> str | None:
         )
     if gripper.startswith("Fourier"):
         return f"gripper {gripper!r} isn't supported: it comes only with the GR1 humanoids"
-    owner = {"InspireRightHand": "PandaDexRH", "InspireLeftHand": "PandaDexLH"}.get(gripper)
-    if owner and robotName != owner:
-        return (
-            f"gripper {gripper!r} fits only robot {owner!r}: "
-            f"on {robotName!r} its fingers start inside the arm"
-        )
+    if gripper.startswith("Inspire"):
+        owner = "PandaDexRH" if gripper == "InspireRightHand" else "PandaDexLH"
+        if robotName != owner:
+            return (
+                f"gripper {gripper!r} fits only robot {owner!r}: "
+                f"on {robotName!r} its fingers start inside the arm"
+            )
     return None
 
 
