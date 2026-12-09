@@ -65,32 +65,22 @@ def _checkTimestep(timestep: float) -> None:
     )
 
 
-_GR1 = "the GR1 humanoids each need their own controller workarounds (see NOTES.md)"
-_UNSUPPORTED_ROBOTS = {
-    "SpotWithArm": "it falls over with its legs uncommanded, in robosuite's own tasks too",
-    "GR1": _GR1,
-    "GR1ArmsOnly": _GR1,
-    "GR1FixedLowerBody": _GR1,
-    "GR1FloatingBody": _GR1,
-}
-_UNSUPPORTED_GRIPPERS = {
-    "FourierRightHand": "it comes only with the GR1 humanoids, which aren't supported",
-    "FourierLeftHand": "it comes only with the GR1 humanoids, which aren't supported",
-}
-# Hands that fit only their own robot.
-_HAND_ROBOTS = {"InspireRightHand": "PandaDexRH", "InspireLeftHand": "PandaDexLH"}
-
-
 def _unsupportedReason(robotName: str, gripper: str) -> str | None:
-    """Why this robot and gripper aren't supported, or None if they are."""
-    if robotName in _UNSUPPORTED_ROBOTS:
-        return f"robot {robotName!r} isn't supported: {_UNSUPPORTED_ROBOTS[robotName]}"
-    if gripper in _UNSUPPORTED_GRIPPERS:
-        return f"gripper {gripper!r} isn't supported: {_UNSUPPORTED_GRIPPERS[gripper]}"
-    if gripper in _HAND_ROBOTS and robotName != _HAND_ROBOTS[gripper]:
+    """Why this robot and gripper aren't supported (see NOTES.md), or None."""
+    if robotName == "SpotWithArm":
+        return "robot 'SpotWithArm' isn't supported: it falls over with its legs uncommanded"
+    if robotName.startswith("GR1"):
         return (
-            f"gripper {gripper!r} fits only robot {_HAND_ROBOTS[gripper]!r}, not "
-            f"{robotName!r}: on another robot's wrist its fingers start inside the arm"
+            f"robot {robotName!r} isn't supported: "
+            "the GR1 humanoids each need their own controller workarounds"
+        )
+    if gripper.startswith("Fourier"):
+        return f"gripper {gripper!r} isn't supported: it comes only with the GR1 humanoids"
+    owner = {"InspireRightHand": "PandaDexRH", "InspireLeftHand": "PandaDexLH"}.get(gripper)
+    if owner and robotName != owner:
+        return (
+            f"gripper {gripper!r} fits only robot {owner!r}: "
+            f"on {robotName!r} its fingers start inside the arm"
         )
     return None
 
