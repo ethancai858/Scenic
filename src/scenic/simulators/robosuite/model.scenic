@@ -1,28 +1,11 @@
 """Scenic world model for robosuite.
 
 A scene needs exactly one `Table` and one or more `Robot` objects; every other
-object is a `FreeObject` that the robots can manipulate. The simulator builds
-a robosuite env from the scene for each simulation. Defaults match robosuite's
-Lift task.
-
-Free objects come in three kinds, each sized by its Scenic width, length and
-height (so sizes can be random):
-
-* primitives: `Box`, `Ball`, `Cylinder`;
-* robosuite's mesh objects: `Bottle`, `Can`, `Lemon`, `Milk`, `Bread`,
-  `Cereal`, `SquareNut`, `RoundNut`;
-* any MJCF object file: `XMLObject` with ``xmlFile`` set.
-
-Robots support the actions and behaviors automatically imported from
-:obj:`scenic.simulators.robosuite.actions` and
+object is a `FreeObject` the robots can manipulate: a primitive (`Box`, `Ball`,
+`Cylinder`), one of robosuite's mesh objects (`Bottle`, `Can`, etc.), or any
+MJCF file (`XMLObject`). Defaults match robosuite's Lift task. Robots support
+the actions and behaviors from :obj:`scenic.simulators.robosuite.actions` and
 :obj:`scenic.simulators.robosuite.behaviors`.
-
-Robosuite's tasks are rebuilt as Scenic scenarios in examples/robosuite/
-(lift.scenic, stack.scenic), each recording its task's reward, e.g.
-``record (1 if cube.position.z > 0.84 else 0) as reward``. The other scenarios
-there script tasks from the actions and behaviors: pick_up.scenic,
-pick_and_place.scenic, place.scenic, bimanual.scenic and two_robots.scenic;
-tabletop.scenic is a random scene with no behaviors.
 
 The model defines these global parameters, whose default values can be overridden
 in scenarios using the ``param`` statement or on the command line using the
@@ -33,23 +16,8 @@ Global Parameters:
     real_time (bool): Whether to make each step last at least its timestep, so
         the viewer plays at real speed rather than as fast as it can. Default false.
 
-Three time intervals are involved, and you set only the first:
-
-* the **timestep**, how much time each Scenic step covers: the ``timestep``
-  argument of `Simulator.simulate`, 0.05 s (1/20 s, robosuite's own) by
-  default;
-* robosuite's **control frequency**, how often actions are applied: the
-  interface sets it to 1 / timestep;
-* robosuite's **physics step**, one MuJoCo step: 0.002 s (500 Hz), fixed by
-  ``robosuite.macros.SIMULATION_TIMESTEP``.
-
-Each Scenic step runs int(timestep / 0.002) physics steps and drops the
-remainder, so it simulates that many times 0.002 s. Unless the timestep is a
-whole number of physics steps, robosuite simulates less time than Scenic
-counts: a timestep of 0.003 s runs one physics step, 0.002 s. Use a timestep
-of 1/f seconds for an f that divides 500 (1, 2, 4, 5, 10, 20, 25, 50, 100,
-125, 250 or 500 Hz); Scenic warns for any other timestep that robosuite
-shortens.
+The default timestep is robosuite's 0.05 s. Use 1/f seconds for an f that
+divides 500, robosuite's physics rate; Scenic warns for other timesteps.
 """
 
 from scenic.simulators.robosuite.behaviors import *
@@ -81,19 +49,12 @@ class RobosuiteObject:
     isTable: False
 
 class Robot(RobosuiteObject):
-    """A robosuite robot (any in ``robosuite.robots.ROBOT_CLASS_MAPPING`` but
-    ``SpotWithArm`` and the GR1 humanoids, which the simulator rejects with
-    the reason).
+    """A robosuite robot, e.g. ``Panda`` or ``Sawyer``.
 
-    Its shape is the union of the convex hulls of its MuJoCo collision geoms
-    in robosuite's start pose, each shrunk by up to 1 mm so that robosuite's
-    flush layouts (a pedestal against the table) don't count as overlaps. It
-    is built the first time a robot and gripper are used and cached in
-    ``~/.cache/scenic/robosuite``. The arms move only once the simulation
-    runs, so the shape keeps them where they start. Its ``position`` is that
-    shape's center, not robosuite's base:
-    use `robotPositionFor` to place it by its base, or ``new Robot on
-    (x, y, 0)`` to stand it on the floor. Only the yaw is used.
+    Its shape is built from its collision geoms in robosuite's start pose, and
+    its ``position`` is that shape's center, not robosuite's base: use
+    `robotPositionFor` to place it by its base, or ``new Robot on (x, y, 0)``
+    to stand it on the floor. Only the yaw is used.
 
     Properties:
         robosuiteName (str): The robosuite robot type, e.g. ``"Sawyer"``.
