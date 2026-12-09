@@ -165,6 +165,30 @@ Rejected alternatives:
   gives up when the closest approach hasn't shrunk by a tenth in 3 s (blocked
   or stuck).
 
+## Robot joints: not readable from the scenario
+
+A Robot's joint positions and velocities are not Scenic properties.
+`getProperties` returns a robot's properties unchanged, since its base is
+fixed, and `Robot` declares no joint property for it to fill. So `require`,
+`record`, monitors and the scenario's own code can't see the arm's pose.
+Only behaviors can, through the robosuite robot in `self.robosuiteObject`,
+as `_MoveGripperFully` does for the finger joints. To print the arm joints
+each step (checked on a Panda: 7 angles in radians):
+
+```scenic
+behavior PrintJoints():
+    robot = self.robosuiteObject
+    while True:
+        print(robot.sim.data.qpos[robot._ref_joint_pos_indexes])
+        wait
+```
+
+`qvel[robot._ref_joint_vel_indexes]` gives the velocities, and
+`_ref_gripper_joint_pos_indexes[arm]` the gripper's joints. Exposing them as
+properties would need a dynamic `Robot` property (e.g. `jointPositions`) and
+a robot branch in `getProperties`, with a choice of how to split multi-arm
+robots' joints by arm.
+
 ## Viewer
 
 The on-screen viewer uses MuJoCo's free camera (`render_camera=None`), which
