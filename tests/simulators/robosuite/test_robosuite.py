@@ -1,5 +1,6 @@
 import math
 import os
+import sys
 import textwrap
 
 import numpy as np
@@ -7,6 +8,7 @@ import pytest
 
 pytest.importorskip("robosuite")
 
+import mujoco.viewer
 from robosuite.models.objects import MujocoXMLObject
 
 import scenic
@@ -59,6 +61,16 @@ def test_basic(loadLocalScenario):
     scenario = loadLocalScenario("basic.scenic", params={"render": False})
     simulation = run(scenario, maxSteps=3)
     assert len(simulation.result.trajectory) == 4
+
+
+@pytest.mark.graphical
+@pytest.mark.skipif(
+    sys.platform == "darwin" and mujoco.viewer._MJPYTHON is None,
+    reason="MuJoCo's viewer needs mjpython on macOS",
+)
+def test_render(loadLocalScenario):
+    scenario = loadLocalScenario("basic.scenic", params={"render": True})
+    run(scenario, maxSteps=3)
 
 
 @pickle_test
