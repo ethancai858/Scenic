@@ -228,9 +228,6 @@ class RobosuiteSimulation(Simulation):
 
     def setup(self) -> None:
         robots = _robotsIn(self.scene)
-        # None picks MuJoCo's free camera, which the mouse can move; robosuite's
-        # frontview is locked and hides the far robot of two facing along x.
-        freeCamera = None
         self.env = ScenicRobosuiteEnv(
             self.scene,
             robots=[obj.robosuiteName for obj in robots],
@@ -239,20 +236,20 @@ class RobosuiteSimulation(Simulation):
                 _absoluteTorsoAndHeadConfig(obj.robosuiteName) for obj in robots
             ],
             has_renderer=self.render,
-            render_camera=freeCamera,
+            render_camera=None,  # free camera
             has_offscreen_renderer=False,
             use_camera_obs=False,
             control_freq=1 / self.timestep,
-            ignore_done=True,  # Scenic decides when an episode ends
-            hard_reset=False,  # the env is built for this scene; don't rebuild it
+            ignore_done=True,  # Scenic decides when an episode ends; not robosuite
+            hard_reset=False,  # the env is built for this scene; don't rebuild it; don't change this variable
         )
         self.env.reset()
-        # Sent to parts no action commands. Absolute input reads 0 as joint
-        # angle 0, so torsos and heads get their start goal, as robosuite's
-        # teleop does for the torso; actions add the dexterous hands' last pose.
+        # Fixes the positions of absolute parts that aren't currently being given
+        # commands. Only holds for the torso and the head. Only relevant when the
+        # robot isn't given full instructions, whether by some RL system or otherwise.
         self.holdCommands = {
             robot: {
-                part: controller.goal_qpos.copy()  # reset() set it to the start pose
+                part: controller.goal_qpos.copy()
                 for part, controller in robot.composite_controller.part_controllers.items()
                 if isinstance(controller, JointPositionController)
                 and controller.input_type == "absolute"
@@ -271,7 +268,7 @@ class RobosuiteSimulation(Simulation):
 
     def step(self) -> None:
         start = time.monotonic()
-        robots = self.env.robotFor  # in env.robots order, as env.step expects
+        robots = self.env.robotFor
         action = np.concatenate(
             [
                 robot.create_action_vector(self.holdCommands[robot] | obj._partCommands)

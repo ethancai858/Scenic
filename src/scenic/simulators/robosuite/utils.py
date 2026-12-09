@@ -46,7 +46,6 @@ def collisionBox(mujocoObject) -> tuple[np.ndarray, np.ndarray]:
     Scenic's box for an object is this box; robosuite places the root body,
     so the center is the offset between the two.
     """
-    # Compile a copy alone in an empty world, so the object itself stays unused.
     mujocoObject = copy.deepcopy(mujocoObject)
     task = ManipulationTask(
         mujoco_arena=EmptyArena(), mujoco_robots=[], mujoco_objects=[mujocoObject]
@@ -65,7 +64,6 @@ def collisionBox(mujocoObject) -> tuple[np.ndarray, np.ndarray]:
             continue  # another object's geom, or a visual-only geom
         rotation = data.geom_xmat[geom].reshape(3, 3)
         if model.geom_type[geom] == mujoco.mjtGeom.mjGEOM_MESH:
-            # A mesh's own box is in its inertial frame, so use its vertices.
             mesh = model.geom_dataid[geom]
             start = model.mesh_vertadr[mesh]
             local = model.mesh_vert[start : start + model.mesh_vertnum[mesh]]
@@ -77,8 +75,6 @@ def collisionBox(mujocoObject) -> tuple[np.ndarray, np.ndarray]:
             ]
         points.extend(data.geom_xpos[geom] + np.asarray(local) @ rotation.T)
 
-    # Into the root body's frame: the XML may rotate it, but the env replaces
-    # that rotation with Scenic's orientation.
     points = (np.array(points) - data.xpos[root]) @ data.xmat[root].reshape(3, 3)
     low, high = points.min(axis=0), points.max(axis=0)
     return high - low, (high + low) / 2

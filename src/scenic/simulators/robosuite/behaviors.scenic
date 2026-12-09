@@ -16,13 +16,7 @@ _MAX_STEP = 0.05
 
 behavior _MoveGripperFully(action, arm):
     """Repeat a gripper action until its command stops ramping and the fingers
-    stop moving (no joint moves 1 mm or 1 mrad in 0.1 s).
-
-    One action doesn't open or close a gripper: robosuite moves its command
-    only part of the way each step. The ramp counts steps but the fingers move
-    in seconds, so at high control rates the command reaches its limit before
-    the fingers have moved. Every gripper came to rest by this test at
-    10-500 Hz, open, closed, or closed on an object."""
+    stop moving (no joint moves 1 mm or 1 mrad in 0.1 s)."""
     robot = self.robosuiteObject
     arm = _arm(self, arm)
     gripper = robot.gripper[arm]
@@ -60,9 +54,9 @@ behavior MoveEndEffectorTo(target, tolerance=0.001, arm=None):
     """
     if tolerance <= 0:
         raise ValueError(f"tolerance must be positive, not {tolerance}")
-    target = Vector(*target)  # also accepts robosuite's numpy positions
+    target = Vector(*target)
     window = round(3 / simulation().timestep)  # the arm's pace is set in seconds
-    closest = []  # closest approach so far, after each step
+    closest = []
     lastStep = None
     while True:
         if lastStep is not None and simulation().currentTime != lastStep + 1:
@@ -88,11 +82,6 @@ behavior HoldPosition(arm=None):
 
     Runs until stopped, e.g. ``do HoldPosition() for 2 seconds``. The
     orientation is left free.
-
-    An uncommanded arm isn't held: OSC_POSE's delta goal is the hand's measured
-    pose plus the command, so a load pushes the hand away and it stays there.
-    This behavior steers it back to where it started every step, and an
-    integral term cancels the offset a steady load would otherwise leave.
     """
     target = endEffectorPosition(self, arm)
     aim = target
