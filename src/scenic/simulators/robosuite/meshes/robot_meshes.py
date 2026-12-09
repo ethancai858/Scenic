@@ -72,7 +72,7 @@ def _geomPoints(model, data, geom: int) -> np.ndarray:
     elif kind == mujoco.mjtGeom.mjGEOM_SPHERE:
         local = _sphere(size[0])
     elif kind == mujoco.mjtGeom.mjGEOM_ELLIPSOID:
-        local = _sphere(1) * size  # 3 subdivisions
+        local = _sphere(1) * size  # a unit sphere always gets 3 subdivisions
     elif kind == mujoco.mjtGeom.mjGEOM_CAPSULE:
         ball = _sphere(size[0])
         local = np.vstack([ball + (0, 0, size[1]), ball - (0, 0, size[1])])
@@ -131,11 +131,10 @@ def _shrunkHull(points: np.ndarray) -> trimesh.Trimesh:
         low, high = 0.0, shrink
         while high - low > 1e-6:
             middle = (low + high) / 2
-            low, high = (
-                (middle, high)
-                if retraction(shrunk(middle)) <= MAX_RETRACTION
-                else (low, middle)
-            )
+            if retraction(shrunk(middle)) <= MAX_RETRACTION:
+                low = middle
+            else:
+                high = middle
         mesh = shrunk(low)
     return mesh
 

@@ -197,9 +197,8 @@ def contactDistances(simulation):
     probes.append((("above", 0), center, np.array([0, 0, 1])))
     results = []
     for label, start, d in probes:
-        exact, scenicContact = contact(mujocoHits, start, d), contact(
-            scenicHits, start, d
-        )
+        exact = contact(mujocoHits, start, d)
+        scenicContact = contact(scenicHits, start, d)
         depth = (
             None
             if scenicContact is None
@@ -245,3 +244,8 @@ def test_spot_inside_the_table_is_rejected():
                 facing -90 deg, with robosuiteName "SpotWithArmFloating"
             """
         )
+
+
+def test_unknown_robot_is_rejected():
+    with pytest.raises(ValueError, match="'NoSuchRobot' is not a robot"):
+        compile('new Table\nnew Robot with robosuiteName "NoSuchRobot"')
