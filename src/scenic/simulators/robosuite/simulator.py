@@ -1,12 +1,8 @@
-"""Dynamic simulator interface for robosuite.
+"""Simulator interface for robosuite.
 
-Each simulation builds a new robosuite env from its scene (`ScenicRobosuiteEnv`):
-the Table becomes the arena, Robots are placed where Scenic puts them, and
-every other object is a FreeObject that builds its own robosuite object.
-Every robot keeps robosuite's default controller; robots whose arms aren't
-OSC_POSE are rejected, as are the robots and hands `_unsupportedReason` names,
-the GR1 humanoids among them (see NOTES.md). A scene needs at least one Robot and
-exactly one unrotated Table.
+Each simulation builds a robosuite env from its scene: the Table becomes the
+arena, and every other object a robot or a free object. NOTES.md records the
+design decisions.
 """
 
 from __future__ import annotations
@@ -43,33 +39,17 @@ def _robotsIn(scene: Scene) -> list[Object]:
 
 
 def _isLoose(obj: Object) -> bool:
-    """Loose objects move freely, so their state is read back from MuJoCo
-    (everything but robots and the table)."""
     return not (obj.isRobot or obj.isTable)
 
 
-def _physicsStepsIn(timestep: float) -> int:
-    """How many physics steps robosuite runs per env step, as env.step counts them."""
-    # Robosuite gets control_freq = 1 / timestep and steps 1 / control_freq,
-    # which isn't always the same float as timestep (e.g. 0.11).
-    return int((1 / (1 / timestep)) / macros.SIMULATION_TIMESTEP)
-
-
-def _simulatesExactly(timestep: float) -> bool:
-    return math.isclose(_physicsStepsIn(timestep) * macros.SIMULATION_TIMESTEP, timestep)
-
-
 def _checkTimestep(timestep: float) -> None:
-    """Warn about a timestep robosuite would silently shorten.
-
-    Robosuite fills each env step with whole physics steps and drops any
-    remainder, so Scenic's clock would run ahead of MuJoCo's.
-    """
-    if _simulatesExactly(timestep):
-        return
+    """Warn about a timestep robosuite would silently shorten."""
     physics = macros.SIMULATION_TIMESTEP
+    # As env.step counts them; 1 / (1 / timestep) isn't always timestep (e.g. 0.11).
+    steps = int((1 / (1 / timestep)) / physics)
+    if math.isclose(steps * physics, timestep):
+        return
     physicsRate = round(1 / physics)
-    steps = _physicsStepsIn(timestep)
     rates = [f for f in range(1, physicsRate + 1) if physicsRate % f == 0]
     slower = [f for f in rates if f < 1 / timestep][-1:]
     faster = [f for f in rates if f > 1 / timestep][:1]
@@ -116,7 +96,6 @@ def _unsupportedReason(robotName: str, gripper: str) -> str | None:
 
 
 def _checkScene(scene: Scene) -> None:
-    """Reject a scene the interface can't build, before robosuite tries."""
     tables = [obj for obj in scene.objects if obj.isTable]
     if len(tables) != 1:
         raise ValueError(f"a robosuite scene needs exactly one Table, not {len(tables)}")
@@ -134,10 +113,7 @@ def _checkScene(scene: Scene) -> None:
 
 
 def _checkArmsAreOscPose(robotName: str) -> None:
-    """Reject a robot whose default arm controller isn't OSC_POSE.
-
-    The actions send end-effector pose changes, which only OSC_POSE reads.
-    """
+    # The actions send end-effector pose deltas, which only OSC_POSE reads.
     config = load_composite_controller_config(robot=robotName)
     for arm in ("right", "left"):
         part = config["body_parts"].get(arm)
@@ -149,8 +125,7 @@ def _checkArmsAreOscPose(robotName: str) -> None:
 
 
 def _controllerConfig(robotName: str) -> dict:
-    """The robot's default controller config, with every joint-position torso
-    and head on absolute input (NOTES.md, "Uncommanded parts")."""
+    # Torsos and heads on absolute input (NOTES.md, "Uncommanded parts").
     config = load_composite_controller_config(robot=robotName)
     for part in ("torso", "head"):
         partConfig = config["body_parts"].get(part)
@@ -160,11 +135,10 @@ def _controllerConfig(robotName: str) -> dict:
 
 
 class ScenicRobosuiteEnv(ManipulationEnv):
-    """A robosuite env whose model is built from a Scenic scene.
+    """A robosuite env built from a Scenic scene.
 
-    The whole scene goes into the model here, in its starting poses, rather
-    than per object in `RobosuiteSimulation.createObjectInSimulator`: MuJoCo
-    compiles the model once, so bodies can't be added afterwards.
+    The whole scene goes in here, since MuJoCo can't add bodies to a compiled
+    model.
     """
 
     def __init__(self, scene: Scene, **kwargs) -> None:
@@ -172,7 +146,7 @@ class ScenicRobosuiteEnv(ManipulationEnv):
         super().__init__(**kwargs)
 
     def _load_model(self) -> None:
-        super()._load_model()  # loads the robots
+        super()._load_model()
 
         self.robotFor = dict(zip(_robotsIn(self.scene), self.robots))
         for obj, robot in self.robotFor.items():
@@ -218,7 +192,7 @@ class ScenicRobosuiteEnv(ManipulationEnv):
 
 
 class RobosuiteSimulator(Simulator):
-    """The robosuite simulator; each simulation builds its own env.
+    """Implementation of `Simulator` for robosuite.
 
     Args:
         render (bool): Whether to open an on-screen viewer.
@@ -272,9 +246,8 @@ class RobosuiteSimulation(Simulation):
             ignore_done=True,  # Scenic decides when an episode ends
             hard_reset=False,  # the env is built for this scene; don't rebuild it
         )
-        self.env.reset()  # robosuite starts every episode with reset()
-        # Commands resent to parts no action commands, where robosuite's 0
-        # would move them (NOTES.md, "Uncommanded parts").
+        self.env.reset()
+        # Sent to parts no action commands (NOTES.md, "Uncommanded parts").
         self.holdCommands = {
             robot: {
                 part: controller.goal_qpos.copy()  # reset() set it to the start pose
@@ -284,15 +257,13 @@ class RobosuiteSimulation(Simulation):
             }
             for robot in self.env.robots
         }
-        super().setup()  # calls createObjectInSimulator for each object
+        super().setup()
 
     def createObjectInSimulator(self, obj: Object) -> None:
-        # The env already holds every object; set the handles here so they land
-        # on this simulation's proxy, not on the scene's objects.
+        # The env already holds every object, so only set the handles.
         if obj.isRobot:
             obj.robosuiteObject = self.env.robotFor[obj]
-            # This step's commands per part ("right", "right_gripper", ...).
-            obj._partCommands = {}
+            obj._partCommands = {}  # this step's commands, by part
         elif _isLoose(obj):
             obj.robosuiteObject = self.env.freeObjects[obj]
 
@@ -307,7 +278,7 @@ class RobosuiteSimulation(Simulation):
         )
         for obj in robots:
             obj._partCommands = {}  # like robosuite, every command lasts one step
-        self.env.step(action)  # also refreshes the viewer when render=True
+        self.env.step(action)
         if self.real_time:
             time.sleep(max(0, self.timestep - (time.monotonic() - start)))
 
@@ -338,5 +309,5 @@ class RobosuiteSimulation(Simulation):
         )
 
     def destroy(self) -> None:
-        if self.env is not None:  # None if setup failed before making it
+        if self.env is not None:
             self.env.close()
