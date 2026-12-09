@@ -14,10 +14,7 @@ import scenic
 from scenic.core.errors import InvalidScenarioError
 from scenic.core.simulators import SimulatorInterfaceWarning, TerminationType
 from scenic.simulators.robosuite.actions import ManipulatorTimeout
-from scenic.simulators.robosuite.simulator import (
-    RobosuiteSimulation,
-    ScenicRobosuiteEnv,
-)
+from scenic.simulators.robosuite.simulator import RobosuiteSimulation, ScenicRobosuiteEnv
 from scenic.simulators.robosuite.utils import collisionBox
 from tests.utils import pickle_test, sampleScene, tryPickling
 
