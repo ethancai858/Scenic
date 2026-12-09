@@ -1,8 +1,7 @@
 """Simulator interface for robosuite.
 
 Each simulation builds a robosuite env from its scene: the Table becomes the
-arena, and every other object a robot or a free object. NOTES.md records the
-design decisions.
+arena, and every other object a robot or a free object.
 """
 
 from __future__ import annotations
@@ -43,39 +42,50 @@ def _isLoose(obj: Object) -> bool:
 
 
 def _checkTimestep(timestep: float) -> None:
-    """Warn about a timestep robosuite would silently shorten."""
+    """Warn about a timestep robosuite would silently shorten.
+
+    ``timestep`` is Scenic's step, which the user sets. The env gets
+    control_freq = 1 / timestep, and each env.step runs
+    int((1 / control_freq) / SIMULATION_TIMESTEP) physics steps, where
+    SIMULATION_TIMESTEP is robosuite's fixed physics step (0.002 s), not
+    Scenic's timestep. The float is truncated, so timestep must be a whole
+    number, or MuJoCo's clock unsyncs with Scenic's.
+    """
     physics = macros.SIMULATION_TIMESTEP
-    # As env.step counts them; 1 / (1 / timestep) isn't always timestep (e.g. 0.11).
     steps = int((1 / (1 / timestep)) / physics)
     if math.isclose(steps * physics, timestep):
         return
     physicsRate = round(1 / physics)
-    rates = [f for f in range(1, physicsRate + 1) if physicsRate % f == 0]
-    slower = [f for f in rates if f < 1 / timestep][-1:]
-    faster = [f for f in rates if f > 1 / timestep][:1]
-    suggestions = " or ".join(f"1/{f}" for f in slower + faster)
+    timesteps = [1 / f for f in range(1, physicsRate + 1) if physicsRate % f == 0]
+    longer = [t for t in timesteps if t > timestep][-1:]
+    shorter = [t for t in timesteps if t < timestep][:1]
+    suggestions = " or ".join(f"{t:g}" for t in longer + shorter)
     warnings.warn(
         f"robosuite runs int((1 / control_freq) / {physics:g}) physics steps per "
         f"step, with control_freq = 1 / timestep; for timestep {timestep:g} that is "
         f"{steps}, so each step simulates {steps * physics:g} s, not {timestep:g} s. "
-        f"Use timestep = 1/f "
+        f"Use a timestep of 1/f seconds "
         f"where f divides {physicsRate} (robosuite's physics rate in Hz), "
-        f"e.g. {suggestions}",
+        f"e.g. {suggestions} s",
         SimulatorInterfaceWarning,
     )
 
 
 def _unsupportedReason(robotName: str, gripper: str) -> str | None:
-    """Why this robot and gripper aren't supported (see NOTES.md), or None."""
+    """Why this robot and gripper aren't supported, or None."""
     if robotName == "SpotWithArm":
-        return "robot 'SpotWithArm' isn't supported: it falls over with its legs uncommanded"
+        return (
+            "robot 'SpotWithArm' isn't supported: it falls over with its legs uncommanded"
+        )
     if robotName.startswith("GR1"):
         return (
             f"robot {robotName!r} isn't supported: "
             "the GR1 humanoids each need their own controller workarounds"
         )
     if gripper.startswith("Fourier"):
-        return f"gripper {gripper!r} isn't supported: it comes only with the GR1 humanoids"
+        return (
+            f"gripper {gripper!r} isn't supported: it comes only with the GR1 humanoids"
+        )
     if gripper.startswith("Inspire"):
         owner = "PandaDexRH" if gripper == "InspireRightHand" else "PandaDexLH"
         if robotName != owner:
@@ -92,7 +102,9 @@ def _checkScene(scene: Scene) -> None:
         raise ValueError(f"a robosuite scene needs exactly one Table, not {len(tables)}")
     table = tables[0]
     if (table.yaw, table.pitch, table.roll) != (0, 0, 0):
-        raise ValueError("robosuite's table can't be rotated; leave the Table's orientation at 0")
+        raise ValueError(
+            "robosuite's table can't be rotated; leave the Table's orientation at 0"
+        )
     robots = _robotsIn(scene)
     if not robots:
         raise ValueError("a robosuite scene needs at least one Robot")
@@ -100,23 +112,12 @@ def _checkScene(scene: Scene) -> None:
         reason = _unsupportedReason(obj.robosuiteName, obj.gripper)
         if reason:
             raise ValueError(reason)
-        _checkArmsAreOscPose(obj.robosuiteName)
 
 
-def _checkArmsAreOscPose(robotName: str) -> None:
-    # The actions send end-effector pose deltas, which only OSC_POSE reads.
-    config = load_composite_controller_config(robot=robotName)
-    for arm in ("right", "left"):
-        part = config["body_parts"].get(arm)
-        if part is not None and part["type"] != "OSC_POSE":
-            raise ValueError(
-                f"robot {robotName!r} has a {part['type']} {arm} arm; only "
-                "robots whose arms use OSC_POSE are supported"
-            )
-
-
-def _controllerConfig(robotName: str) -> dict:
-    # Torsos and heads on absolute input (NOTES.md, "Uncommanded parts").
+def _absoluteTorsoAndHeadConfig(robotName: str) -> dict:
+    # On delta input, the arms' reactive force drags an uncommanded torso or head
+    # away; on absolute input, resending the start goal (holdCommands) holds
+    # it still.
     config = load_composite_controller_config(robot=robotName)
     for part in ("torso", "head"):
         partConfig = config["body_parts"].get(part)
@@ -165,12 +166,15 @@ class ScenicRobosuiteEnv(ManipulationEnv):
             obj: Vector(*collisionBox(model)[1])
             for obj, model in self.freeObjects.items()
         }
-        # A free joint starts, and resets, at its body's pose in the model.
         for obj, model in self.freeObjects.items():
             center = self.boxCenters[obj].rotatedBy(obj.orientation)
             root = model.get_obj()
-            root.set("pos", array_to_string(scenicToRobosuitePosition(obj.position - center)))
-            root.set("quat", array_to_string(scenicToRobosuiteQuaternion(obj.orientation)))
+            root.set(
+                "pos", array_to_string(scenicToRobosuitePosition(obj.position - center))
+            )
+            root.set(
+                "quat", array_to_string(scenicToRobosuiteQuaternion(obj.orientation))
+            )
 
         self.model = ManipulationTask(
             mujoco_arena=arena,
@@ -224,13 +228,18 @@ class RobosuiteSimulation(Simulation):
 
     def setup(self) -> None:
         robots = _robotsIn(self.scene)
+        # None picks MuJoCo's free camera, which the mouse can move; robosuite's
+        # frontview is locked and hides the far robot of two facing along x.
+        freeCamera = None
         self.env = ScenicRobosuiteEnv(
             self.scene,
             robots=[obj.robosuiteName for obj in robots],
             gripper_types=[obj.gripper for obj in robots],
-            controller_configs=[_controllerConfig(obj.robosuiteName) for obj in robots],
+            controller_configs=[
+                _absoluteTorsoAndHeadConfig(obj.robosuiteName) for obj in robots
+            ],
             has_renderer=self.render,
-            render_camera=None,  # free camera (NOTES.md, "Viewer")
+            render_camera=freeCamera,
             has_offscreen_renderer=False,
             use_camera_obs=False,
             control_freq=1 / self.timestep,
@@ -238,7 +247,9 @@ class RobosuiteSimulation(Simulation):
             hard_reset=False,  # the env is built for this scene; don't rebuild it
         )
         self.env.reset()
-        # Sent to parts no action commands (NOTES.md, "Uncommanded parts").
+        # Sent to parts no action commands. Absolute input reads 0 as joint
+        # angle 0, so torsos and heads get their start goal, as robosuite's
+        # teleop does for the torso; actions add the dexterous hands' last pose.
         self.holdCommands = {
             robot: {
                 part: controller.goal_qpos.copy()  # reset() set it to the start pose

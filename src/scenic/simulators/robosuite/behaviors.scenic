@@ -16,8 +16,13 @@ _MAX_STEP = 0.05
 
 behavior _MoveGripperFully(action, arm):
     """Repeat a gripper action until its command stops ramping and the fingers
-    stop moving (no joint moves 1 mm or 1 mrad in 0.1 s). See NOTES.md,
-    "Behaviors"."""
+    stop moving (no joint moves 1 mm or 1 mrad in 0.1 s).
+
+    One action doesn't open or close a gripper: robosuite moves its command
+    only part of the way each step. The ramp counts steps but the fingers move
+    in seconds, so at high control rates the command reaches its limit before
+    the fingers have moved. Every gripper came to rest by this test at
+    10-500 Hz, open, closed, or closed on an object."""
     robot = self.robosuiteObject
     arm = _arm(self, arm)
     gripper = robot.gripper[arm]
@@ -49,8 +54,9 @@ behavior MoveEndEffectorTo(target, tolerance=0.001, arm=None):
     effector's orientation are left as they are.
 
     Raises `ManipulatorTimeout` if the end effector ends up 5 cm farther from
-    the target than its closest approach, or gets no closer by a tenth in 3
-    seconds (NOTES.md, "Behaviors").
+    the target than its closest approach (out of reach, robosuite's controller
+    can swing the arm across the table), or gets no closer by a tenth in 3
+    seconds (blocked or stuck).
     """
     if tolerance <= 0:
         raise ValueError(f"tolerance must be positive, not {tolerance}")
@@ -81,7 +87,12 @@ behavior HoldPosition(arm=None):
     """Hold the end effector where it is, against a load such as a held object.
 
     Runs until stopped, e.g. ``do HoldPosition() for 2 seconds``. The
-    orientation is left free. See NOTES.md, "Uncommanded parts".
+    orientation is left free.
+
+    An uncommanded arm isn't held: OSC_POSE's delta goal is the hand's measured
+    pose plus the command, so a load pushes the hand away and it stays there.
+    This behavior steers it back to where it started every step, and an
+    integral term cancels the offset a steady load would otherwise leave.
     """
     target = endEffectorPosition(self, arm)
     aim = target

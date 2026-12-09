@@ -1,9 +1,10 @@
 """Actions for agents in the robosuite model.
 
 Arms use robosuite's OSC_POSE controller with delta input, and every command
-lasts one step. An uncommanded arm gives way to loads such as a held object
-(use `HoldPosition`); torsos and heads hold their start pose and grippers
-their last command (NOTES.md, "Uncommanded parts").
+lasts one step. An uncommanded arm gives way to loads such as a held object,
+because a delta goal follows the measured pose (use `HoldPosition`). Torsos
+and heads hold their start pose, which the simulator resends every step, and
+grippers their last command.
 
 ``arm`` names one of the robot's ``robosuiteObject.arms``; it may be left out
 only for a one-armed robot.
@@ -50,8 +51,8 @@ def worldToArmBase(agent: Object, vector, arm: str | None = None) -> np.ndarray:
     return rotation.T.dot(np.array(list(vector), dtype=float))
 
 
-# Hands commanded by finger pose, which the simulator repeats (NOTES.md,
-# "Dexterous hands").
+# Hands commanded by finger pose, not an open/close nudge. Their fingers relax
+# open without a command, so the simulator repeats the last one.
 _POSE_HANDS = (InspireLeftHand, InspireRightHand)
 
 

@@ -33,10 +33,23 @@ Global Parameters:
     real_time (bool): Whether to make each step last at least its timestep, so
         the viewer plays at real speed rather than as fast as it can. Default false.
 
-Robosuite simulates physics at 500 Hz, so use a timestep of 1/f seconds for
-an f that divides 500 (1, 2, 4, 5, 10, 20, 25, 50, 100, 125, 250 or 500 Hz);
-the default is 1/20 s, robosuite's own. Robosuite may simulate less time per
-step than Scenic counts for other timesteps, and Scenic warns when it does.
+Three time intervals are involved, and you set only the first:
+
+* the **timestep**, how much time each Scenic step covers: the ``timestep``
+  argument of `Simulator.simulate`, 0.05 s (1/20 s, robosuite's own) by
+  default;
+* robosuite's **control frequency**, how often actions are applied: the
+  interface sets it to 1 / timestep;
+* robosuite's **physics step**, one MuJoCo step: 0.002 s (500 Hz), fixed by
+  ``robosuite.macros.SIMULATION_TIMESTEP``.
+
+Each Scenic step runs int(timestep / 0.002) physics steps and drops the
+remainder, so it simulates that many times 0.002 s. Unless the timestep is a
+whole number of physics steps, robosuite simulates less time than Scenic
+counts: a timestep of 0.003 s runs one physics step, 0.002 s. Use a timestep
+of 1/f seconds for an f that divides 500 (1, 2, 4, 5, 10, 20, 25, 50, 100,
+125, 250 or 500 Hz); Scenic warns for any other timestep that robosuite
+shortens.
 """
 
 from scenic.simulators.robosuite.behaviors import *
@@ -69,17 +82,25 @@ class RobosuiteObject:
 
 class Robot(RobosuiteObject):
     """A robosuite robot (any in ``robosuite.robots.ROBOT_CLASS_MAPPING`` but
-    those NOTES.md lists as unsupported).
+    ``SpotWithArm`` and the GR1 humanoids, which the simulator rejects with
+    the reason).
 
-    Its shape is its collision geometry in its start pose (NOTES.md, "Robot
-    shapes"). Its ``position`` is that shape's center, not robosuite's base:
+    Its shape is the union of the convex hulls of its MuJoCo collision geoms
+    in robosuite's start pose, each shrunk by up to 1 mm so that robosuite's
+    flush layouts (a pedestal against the table) don't count as overlaps. It
+    is built the first time a robot and gripper are used and cached in
+    ``~/.cache/scenic/robosuite``. The arms move only once the simulation
+    runs, so the shape keeps them where they start. Its ``position`` is that
+    shape's center, not robosuite's base:
     use `robotPositionFor` to place it by its base, or ``new Robot on
     (x, y, 0)`` to stand it on the floor. Only the yaw is used.
 
     Properties:
         robosuiteName (str): The robosuite robot type, e.g. ``"Sawyer"``.
         gripper (str): The robosuite gripper type, or ``"default"`` for the
-            robot's own. Pass it to `robotPositionFor` too.
+            robot's own. Pass it to `robotPositionFor` too. The Fourier
+            hands aren't supported, and the Inspire hands only on their own
+            ``PandaDexRH`` and ``PandaDexLH``.
         centerToRobosuiteBase (`Vector`): From ``position`` to robosuite's base
             point, in the robot's own frame. Set from the shape.
     """

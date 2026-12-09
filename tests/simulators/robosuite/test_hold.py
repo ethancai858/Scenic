@@ -1,4 +1,4 @@
-"""Holding parts still when no action moves them (NOTES.md, "Uncommanded parts")."""
+"""Holding parts still when no action moves them."""
 
 import pytest
 

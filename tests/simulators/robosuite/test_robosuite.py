@@ -323,10 +323,10 @@ def test_mujoco_time_matches_scenic_time(monkeypatch, timestep):
 @pytest.mark.parametrize(
     "timestep, suggestion",
     [
-        (1 / 30, "e.g. 1/25 or 1/50"),
-        (0.086, "e.g. 1/10 or 1/20"),
-        (0.001, "e.g. 1/500"),
-        (0.11, "e.g. 1/5 or 1/10"),  # 1 / (1 / 0.11) is a hair under 0.11
+        (1 / 30, "e.g. 0.04 or 0.02 s"),
+        (0.086, "e.g. 0.1 or 0.05 s"),
+        (0.001, "e.g. 0.002 s"),
+        (0.11, "e.g. 0.2 or 0.1 s"),  # 1 / (1 / 0.11) is a hair under 0.11
     ],
 )
 def test_timestep_robosuite_cannot_simulate_warns(timestep, suggestion):
