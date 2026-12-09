@@ -31,11 +31,11 @@ def _robotMesh(robotName: str, gripper: str) -> trimesh.Trimesh:
         with bz2.open(meshPath(robotName), "rt") as file:
             return trimesh.load(file, file_type="obj", force="mesh", process=False)
     # Imported here so that static scenes need no robosuite.
-    from scenic.simulators.robosuite.simulator import _UNSUPPORTED
+    from scenic.simulators.robosuite.simulator import _unsupportedReason
 
-    for name in (robotName, gripper):
-        if name in _UNSUPPORTED:
-            raise ValueError(f"{name!r} is not supported: {_UNSUPPORTED[name]}")
+    reason = _unsupportedReason(robotName, gripper)
+    if reason:
+        raise ValueError(reason)
     if not meshPath(robotName).exists():
         raise ValueError(f"{robotName!r} is not a robot the interface supports")
     from scenic.simulators.robosuite.meshes.robot_meshes import buildRobotMesh

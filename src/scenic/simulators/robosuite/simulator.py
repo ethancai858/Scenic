@@ -4,8 +4,8 @@ Each simulation builds a new robosuite env from its scene (`ScenicRobosuiteEnv`)
 the Table becomes the arena, Robots are placed where Scenic puts them, and
 every other object is a FreeObject that builds its own robosuite object.
 Every robot keeps robosuite's default controller; robots whose arms aren't
-OSC_POSE are rejected, as are the robots and hands in `_UNSUPPORTED`, the GR1
-humanoids among them (see NOTES.md). A scene needs at least one Robot and
+OSC_POSE are rejected, as are the robots and hands `_unsupportedReason` names,
+the GR1 humanoids among them (see NOTES.md). A scene needs at least one Robot and
 exactly one unrotated Table.
 """
 
@@ -85,24 +85,34 @@ def _checkTimestep(timestep: float) -> None:
     )
 
 
-_BORROWED_HAND = (
-    "a dexterous hand fits only the robot it comes with (PandaDexRH/LH); "
-    "on another robot's wrist its fingers start inside the arm"
-)
 _GR1 = "the GR1 humanoids each need their own controller workarounds (see NOTES.md)"
-_FOURIER_HAND = "it comes only with the GR1 humanoids, which aren't supported"
-# Robots and grippers the interface can't drive, with why.
-_UNSUPPORTED = {
+_UNSUPPORTED_ROBOTS = {
     "SpotWithArm": "it falls over with its legs uncommanded, in robosuite's own tasks too",
     "GR1": _GR1,
     "GR1ArmsOnly": _GR1,
     "GR1FixedLowerBody": _GR1,
     "GR1FloatingBody": _GR1,
-    "FourierRightHand": _FOURIER_HAND,
-    "FourierLeftHand": _FOURIER_HAND,
-    "InspireRightHand": _BORROWED_HAND,
-    "InspireLeftHand": _BORROWED_HAND,
 }
+_UNSUPPORTED_GRIPPERS = {
+    "FourierRightHand": "it comes only with the GR1 humanoids, which aren't supported",
+    "FourierLeftHand": "it comes only with the GR1 humanoids, which aren't supported",
+}
+# Hands that fit only their own robot.
+_HAND_ROBOTS = {"InspireRightHand": "PandaDexRH", "InspireLeftHand": "PandaDexLH"}
+
+
+def _unsupportedReason(robotName: str, gripper: str) -> str | None:
+    """Why this robot and gripper aren't supported, or None if they are."""
+    if robotName in _UNSUPPORTED_ROBOTS:
+        return f"robot {robotName!r} isn't supported: {_UNSUPPORTED_ROBOTS[robotName]}"
+    if gripper in _UNSUPPORTED_GRIPPERS:
+        return f"gripper {gripper!r} isn't supported: {_UNSUPPORTED_GRIPPERS[gripper]}"
+    if gripper in _HAND_ROBOTS and robotName != _HAND_ROBOTS[gripper]:
+        return (
+            f"gripper {gripper!r} fits only robot {_HAND_ROBOTS[gripper]!r}, not "
+            f"{robotName!r}: on another robot's wrist its fingers start inside the arm"
+        )
+    return None
 
 
 def _checkScene(scene: Scene) -> None:
@@ -117,9 +127,9 @@ def _checkScene(scene: Scene) -> None:
     if not robots:
         raise ValueError("a robosuite scene needs at least one Robot")
     for obj in robots:
-        for name in (obj.robosuiteName, obj.gripper):
-            if name in _UNSUPPORTED:
-                raise ValueError(f"{name!r} is not supported: {_UNSUPPORTED[name]}")
+        reason = _unsupportedReason(obj.robosuiteName, obj.gripper)
+        if reason:
+            raise ValueError(reason)
         _checkArmsAreOscPose(obj.robosuiteName)
 
 

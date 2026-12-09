@@ -218,18 +218,17 @@ The last version with GR1 support is commit d18333fc.
 
 ## Other robots and hands rejected
 
-`RobosuiteSimulation` raises a `ValueError` for these (`_UNSUPPORTED` in
+`RobosuiteSimulation` raises a `ValueError` for these (`_unsupportedReason` in
 `simulator.py`), before robosuite builds anything:
 
 - `SpotWithArm`: with its legs uncommanded it falls over, base height 0.48 m
   to 0.12 m in 40 steps, in robosuite's own Lift too. `SpotWithArmFloating`
   works.
 - The GR1 humanoids and their Fourier hands, left out by design (above).
-- The Inspire hands named as a robot's `gripper` (`InspireRightHand`,
-  `InspireLeftHand`). They fit only the robots they come with: on a Panda's
-  wrist the fingers start inside the arm, and closing stops at a mean bend
-  of 0.59 instead of about 1. `PandaDexRH`/`PandaDexLH` still get their own
-  hands by default.
+- The Inspire hands (`InspireRightHand`, `InspireLeftHand`) as the `gripper`
+  of any robot but their own (`PandaDexRH`, `PandaDexLH`, which get them by
+  default). On a Panda's wrist the fingers start inside the arm, and closing
+  stops at a mean bend of 0.59 instead of about 1.
 
 A scene also needs exactly one Table, unrotated (robosuite's table arena has
 no orientation), and at least one Robot.

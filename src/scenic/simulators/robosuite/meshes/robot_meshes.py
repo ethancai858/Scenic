@@ -26,7 +26,7 @@ from scipy.spatial import ConvexHull, HalfspaceIntersection
 import trimesh
 
 from scenic.simulators.robosuite.meshes.robot_shapes import meshPath
-from scenic.simulators.robosuite.simulator import _UNSUPPORTED, _checkArmsAreOscPose
+from scenic.simulators.robosuite.simulator import _checkArmsAreOscPose, _unsupportedReason
 
 SHRINK = 0.001  # metres
 # No point of a geom's hull ends up further than this from the shrunk hull.
@@ -49,7 +49,9 @@ class _RobotOnlyEnv(ManipulationEnv):
 
 
 def supportedRobots() -> list[str]:
-    return sorted(name for name in ROBOT_CLASS_MAPPING if name not in _UNSUPPORTED)
+    return sorted(
+        name for name in ROBOT_CLASS_MAPPING if not _unsupportedReason(name, "default")
+    )
 
 
 def _sphere(radius: float) -> np.ndarray:

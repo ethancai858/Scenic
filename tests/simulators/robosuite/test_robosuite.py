@@ -367,6 +367,19 @@ def test_scene_the_interface_cannot_build_is_rejected(scene, message):
         simulate("model scenic.simulators.robosuite.model\n" + scene, maxSteps=1)
 
 
+def test_dexterous_hand_named_on_its_own_robot_is_accepted():
+    simulation = simulate(
+        """
+        model scenic.simulators.robosuite.model
+        new Table
+        new Robot on (-0.66, 0, 0), with robosuiteName "PandaDexRH",
+            with gripper "InspireRightHand"
+        """,
+        maxSteps=1,
+    )
+    assert simulation.result.terminationType == TerminationType.timeLimit
+
+
 def test_failed_setup_raises_its_own_error_and_next_simulation_runs():
     with pytest.raises(AssertionError, match="NoSuchGripper"):
         simulate(

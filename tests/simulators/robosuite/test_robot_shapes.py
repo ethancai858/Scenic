@@ -18,7 +18,7 @@ from scenic.simulators.robosuite.meshes.robot_meshes import (
     supportedRobots,
 )
 from scenic.simulators.robosuite.meshes.robot_shapes import _robotMesh
-from scenic.simulators.robosuite.simulator import _UNSUPPORTED, RobosuiteSimulation
+from scenic.simulators.robosuite.simulator import RobosuiteSimulation, _unsupportedReason
 
 ROBOTS = supportedRobots()
 # Every gripper the interface accepts but the Panda's own (PandaGripper), on a
@@ -26,7 +26,7 @@ ROBOTS = supportedRobots()
 OTHER_GRIPPERS = [
     ("Panda", gripper)
     for gripper in robosuite.ALL_GRIPPERS
-    if gripper not in (None, "PandaGripper") and gripper not in _UNSUPPORTED
+    if gripper not in (None, "PandaGripper") and not _unsupportedReason("Panda", gripper)
 ] + [("Baxter", "Robotiq85Gripper")]
 
 
