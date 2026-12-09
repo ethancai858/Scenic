@@ -40,13 +40,21 @@ data across simulations, and skip the compile after the first.
 
 A `Robot`'s shape is its exact collision geometry: the union of the convex
 hulls of its MuJoCo collision geoms (MuJoCo collides a mesh geom as its hull)
-in robosuite's start pose, which is the same every episode. The meshes ship in
-`meshes/`, one per supported robot with its default gripper, built by
-`meshes/robot_meshes.py` and loaded by `meshes/robot_shapes.py`. Run
-`python -m scenic.simulators.robosuite.meshes.robot_meshes`
-after a robosuite upgrade; `test_shipped_mesh_matches_a_fresh_build` fails
-until you do. A robot given another `gripper` has its mesh built when first
-used (2-3 s).
+in robosuite's start pose, which is the same every episode.
+`meshes/robot_meshes.py` builds a robot's mesh, for any gripper, the first time
+it is used (1-5 s), and `meshes/robot_shapes.py` caches it in
+`~/.cache/scenic/robosuite`, as Isaac caches its converted assets. The cache
+key holds robosuite's and MuJoCo's versions and a digest of
+`robot_meshes.py`, so upgrading either or changing the builder rebuilds the
+meshes; old keys' folders are left behind. Building needs robosuite, so a
+static scene with a Robot does too.
+
+- **Why a cache, not shipped meshes.** Shipping every robot with every gripper
+  would be 32 MB; shipping only the default grippers (2.9 MB) still built the
+  others on every run and could go stale after a robosuite upgrade. Of the
+  156 pairs of a supported robot and an accepted gripper, all but Baxter with
+  `WipingGripper` build: one of that gripper's 1 mm corner spheres, shrunk,
+  gives a hull that isn't closed at Baxter's wrist, and the union refuses it.
 
 - **Placement.** Like every Scenic object, a Robot's `position` is its
   shape's bounding-box center. `centerToRobosuiteBase` is the vector from
@@ -95,7 +103,7 @@ box loses around the pedestal and the arms.
 robosuite assumes a policy or operator commands every part every step, and
 corrects what drifts. Scenic's actions command only some parts on some
 steps. Each robot keeps robosuite's default controller config, except that
-torsos and heads go on absolute input (`_controllerConfig`), and what an
+torsos and heads go on absolute input (`_absoluteTorsoAndHeadConfig`), and what an
 uncommanded part does follows from that config:
 
 - **Arms** (OSC_POSE, delta input) are not held. A delta goal is the hand's

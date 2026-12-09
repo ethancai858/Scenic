@@ -6,14 +6,9 @@ A robot's mesh is the union of the convex hulls of its MuJoCo collision geoms
 against the table) don't count as overlaps. Meshes are in the robot's Scenic
 frame (+y forward), with robosuite's base point (what ``set_base_xpos``
 places) at the origin.
-
-Run ``python -m scenic.simulators.robosuite.meshes.robot_meshes`` after a robosuite
-upgrade to regenerate the shipped meshes.
 """
 
 from __future__ import annotations
-
-import bz2
 
 import mujoco
 import numpy as np
@@ -25,8 +20,7 @@ from scipy.optimize import linprog
 from scipy.spatial import ConvexHull, HalfspaceIntersection
 import trimesh
 
-from scenic.simulators.robosuite.meshes.robot_shapes import meshPath
-from scenic.simulators.robosuite.simulator import _checkArmsAreOscPose, _unsupportedReason
+from scenic.simulators.robosuite.simulator import _unsupportedReason
 
 SHRINK = 0.001  # metres
 # No point of a geom's hull ends up further than this from the shrunk hull.
@@ -164,7 +158,6 @@ def _collisionGeoms(model, rootBody: int) -> list[int]:
 
 def buildRobotMesh(robotName: str, gripper: str = "default") -> trimesh.Trimesh:
     """Build a robot's shape from robosuite (a few seconds)."""
-    _checkArmsAreOscPose(robotName)
     env = _RobotOnlyEnv(
         robots=[robotName],
         gripper_types=[gripper],
@@ -196,11 +189,3 @@ def buildRobotMesh(robotName: str, gripper: str = "default") -> trimesh.Trimesh:
     finally:
         env.close()
     return trimesh.boolean.union(hulls, engine="manifold")
-
-
-if __name__ == "__main__":
-    for name in supportedRobots():
-        mesh = buildRobotMesh(name)
-        with bz2.open(meshPath(name), "wt") as file:
-            file.write(trimesh.exchange.obj.export_obj(mesh, digits=8))
-        print(f"{name}: {len(mesh.faces)} faces, volume {mesh.is_volume}")

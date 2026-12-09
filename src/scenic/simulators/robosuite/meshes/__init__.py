@@ -1,2 +1,2 @@
-"""Collision meshes for robosuite robots: the shipped meshes, the code that
-builds them (`robot_meshes`) and the code that loads them (`robot_shapes`)."""
+"""Collision meshes for robosuite robots: the code that builds them
+(`robot_meshes`) and the code that caches and loads them (`robot_shapes`)."""

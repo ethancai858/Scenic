@@ -12,6 +12,7 @@ import scenic
 from scenic.core.errors import InvalidScenarioError
 from scenic.core.regions import BoxRegion
 from scenic.core.vectors import Vector
+from scenic.simulators.robosuite.meshes import robot_meshes
 from scenic.simulators.robosuite.meshes.robot_meshes import (
     MAX_RETRACTION,
     buildRobotMesh,
@@ -69,14 +70,45 @@ def basePoint(simulation):
     )
 
 
-@pytest.mark.parametrize("robot", ROBOTS)
-def test_shipped_mesh_matches_a_fresh_build(robot):
-    shipped, built = _robotMesh(robot, "default"), buildRobotMesh(robot)
-    assert shipped.is_volume
-    # The builder snaps points to 0.01 mm; another machine may round one the
-    # other way. A changed build moves the bounds by about a millimetre.
-    assert shipped.bounds == pytest.approx(built.bounds, abs=5e-5)
-    assert shipped.volume == pytest.approx(built.volume, rel=1e-4)
+@pytest.fixture
+def emptyCache(monkeypatch, tmp_path):
+    """A mesh cache in an empty home directory, with nothing loaded in memory."""
+    monkeypatch.setenv("HOME", str(tmp_path))
+    _robotMesh.cache_clear()
+    yield tmp_path / ".cache" / "scenic" / "robosuite"
+    _robotMesh.cache_clear()
+
+
+def noBuilds(monkeypatch):
+    def fail(*args):
+        raise AssertionError("built a mesh instead of reading the cache")
+
+    monkeypatch.setattr(robot_meshes, "buildRobotMesh", fail)
+
+
+def test_built_mesh_is_cached_and_reused(monkeypatch, emptyCache):
+    first = _robotMesh("Panda", "Robotiq85Gripper")
+    (cached,) = emptyCache.glob("*/Panda-Robotiq85Gripper.obj.bz2")
+    built = buildRobotMesh("Panda", "Robotiq85Gripper")
+    assert first.is_volume
+    # The cache keeps 8 significant digits.
+    assert first.bounds == pytest.approx(built.bounds, abs=1e-6)
+    assert first.volume == pytest.approx(built.volume, rel=1e-6)
+
+    _robotMesh.cache_clear()
+    noBuilds(monkeypatch)
+    assert np.array_equal(
+        _robotMesh("Panda", "Robotiq85Gripper").vertices, first.vertices
+    )
+
+
+def test_robosuite_upgrade_rebuilds_cached_mesh(monkeypatch, emptyCache):
+    _robotMesh("Panda", "default")
+    _robotMesh.cache_clear()
+    monkeypatch.setattr(robosuite, "__version__", "99.0")
+    noBuilds(monkeypatch)
+    with pytest.raises(AssertionError, match="built a mesh"):
+        _robotMesh("Panda", "default")
 
 
 # robotPositionFor is how scenarios place a robot by its robosuite base.
