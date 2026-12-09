@@ -14,7 +14,10 @@ import scenic
 from scenic.core.errors import InvalidScenarioError
 from scenic.core.simulators import SimulatorInterfaceWarning, TerminationType
 from scenic.simulators.robosuite.actions import ManipulatorTimeout
-from scenic.simulators.robosuite.simulator import RobosuiteSimulation
+from scenic.simulators.robosuite.simulator import (
+    RobosuiteSimulation,
+    ScenicRobosuiteEnv,
+)
 from scenic.simulators.robosuite.utils import collisionBox
 from tests.utils import pickle_test, sampleScene, tryPickling
 
@@ -395,18 +398,82 @@ def test_dexterous_hand_named_on_its_own_robot_is_accepted():
     assert simulation.result.terminationType == TerminationType.timeLimit
 
 
-def test_failed_setup_raises_its_own_error_and_next_simulation_runs():
-    with pytest.raises(AssertionError, match="NoSuchGripper"):
-        simulate(
-            """
-            model scenic.simulators.robosuite.model
-            new Table
-            new Robot at robotPositionFor((-0.56, 0, 0), -90 deg), facing -90 deg, with gripper "NoSuchGripper"
-            """,
-            maxSteps=1,
-        )
+def test_failed_setup_raises_its_own_error_and_next_simulation_runs(monkeypatch):
+    def fail(self):
+        raise RuntimeError("robosuite failed to build")
+
     scene, simulator = tableAndRobot()
+    with monkeypatch.context() as patch:
+        patch.setattr(ScenicRobosuiteEnv, "_load_model", fail)
+        with pytest.raises(RuntimeError, match="robosuite failed to build"):
+            simulator.simulate(scene, maxSteps=1)
     assert simulator.simulate(scene, maxSteps=1) is not None
+
+
+# Scenes differing in what MuJoCo fixes at compile time: which robot, how many
+# objects, their sizes and masses. Each runs on the same simulator.
+_SCENES = [
+    (
+        "Panda",
+        [(0.04, 0.04, 0.04, 300)],
+    ),
+    (
+        "UR5e",
+        [(0.03, 0.05, 0.08, 1000), (0.06, 0.02, 0.03, 2000)],
+    ),
+]
+
+
+def test_one_simulator_builds_each_scene_with_its_own_robot_and_objects(monkeypatch):
+    step = RobosuiteSimulation.step
+
+    def measuringStep(self):
+        step(self)
+        sim = self.env.sim
+        self.measured = [
+            (
+                sim.model.body_mass[sim.model.body_name2id(model.root_body)],
+                sim.data.body_xpos[sim.model.body_name2id(model.root_body)][2],
+            )
+            for model in self.env.freeObjects.values()
+        ]
+
+    monkeypatch.setattr(RobosuiteSimulation, "step", measuringStep)
+    simulator = None
+    try:
+        for robot, boxes in _SCENES:
+            code = f"""
+                model scenic.simulators.robosuite.model
+                new Table
+                new Robot at robotPositionFor((-0.56, 0, 0), -90 deg, "{robot}"),
+                    facing -90 deg, with robosuiteName "{robot}"
+                """
+            for i, (width, length, height, density) in enumerate(boxes):
+                code += f"""
+                new Box with width {width}, with length {length}, with height {height},
+                    with density {density}, on ({0.1 * i}, 0, 0.805)
+                """
+            scenario = scenic.scenarioFromString(
+                textwrap.dedent(code), params={"render": False}
+            )
+            scene, _ = scenario.generate(maxIterations=100)
+            simulator = simulator or scenario.getSimulator()
+            simulation = simulator.simulate(scene, maxSteps=40)
+
+            assert [r.name for r in simulation.env.robots] == [robot]
+            models = list(simulation.env.freeObjects.values())
+            assert len(simulation.measured) == len(boxes)
+            for model, (mass, z), (width, length, height, density) in zip(
+                models, simulation.measured, boxes
+            ):
+                assert tuple(collisionBox(model)[0]) == pytest.approx(
+                    (width, length, height), rel=1e-3
+                )
+                assert mass == pytest.approx(density * width * length * height, rel=1e-3)
+                # Resting on the table top, at z = 0.8.
+                assert z == pytest.approx(0.8 + height / 2, abs=2e-3)
+    finally:
+        simulator.destroy()
 
 
 def test_idle_tiago_holds_its_torso():
