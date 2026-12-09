@@ -287,9 +287,7 @@ class RobosuiteSimulation(Simulation):
     def getProperties(self, obj: Object, properties: set[str]) -> dict[str, object]:
         if not _isLoose(obj):
             # Robot bases and the table are fixed in place. Joint state isn't a
-            # property; a behavior can print it from the robosuite robot:
-            # print(robot.sim.data.qpos[robot._ref_joint_pos_indexes]), with
-            # robot = self.robosuiteObject.
+            # property; `require monitor PrintJoints(ego)` prints it.
             return {prop: getattr(obj, prop) for prop in properties}
 
         data = self.env.sim.data

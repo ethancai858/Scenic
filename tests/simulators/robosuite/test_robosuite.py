@@ -1,3 +1,4 @@
+import json
 import math
 import os
 import textwrap
@@ -767,3 +768,31 @@ def test_two_robots_both_reach_their_points():
     records = simulation.result.records
     assert tuple(records["ego"]) == pytest.approx((-0.2, 0.1, 1.0), abs=0.002)
     assert tuple(records["other"]) == pytest.approx((0.2, -0.1, 1.0), abs=0.002)
+
+
+def test_print_joints_prints_arm_joints_while_robot_moves(capsys):
+    simulate(
+        """
+        model scenic.simulators.robosuite.model
+        from scenic.simulators.robosuite.behaviors import *
+        behavior Forward():
+            while True:
+                take MoveEndEffectorAction((1, 0, 0))
+        new Table
+        ego = new Robot at robotPositionFor((-0.56, 0, 0), -90 deg), facing -90 deg, with behavior Forward
+        require monitor PrintJoints(ego)
+        """,
+        maxSteps=15,
+    )
+    lines = [json.loads(line) for line in capsys.readouterr().out.splitlines()]
+    pandaStartPose = [  # robosuite's Panda init_qpos
+        0,
+        math.pi / 16,
+        0,
+        -math.pi / 2 - math.pi / 3,
+        0,
+        math.pi - 0.2,
+        math.pi / 4,
+    ]
+    assert lines[0] == pytest.approx(pandaStartPose, abs=1e-3)
+    assert lines[-1] != pytest.approx(lines[0], abs=1e-3)

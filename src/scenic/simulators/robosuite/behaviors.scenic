@@ -103,3 +103,16 @@ behavior HoldPosition(arm=None):
         aim = target + np.clip(aim - target + (target - position) / 20, -_MAX_STEP, _MAX_STEP)
         translation = np.clip(worldToArmBase(self, aim - position, arm) / _MAX_STEP, -1, 1)
         take MoveEndEffectorAction(translation, arm=arm)
+
+monitor PrintJoints(robot):
+    """Print ``robot``'s arm joint positions (radians or metres, in robosuite's
+    order) every step, for debugging, e.g. ``require monitor PrintJoints(ego)``.
+
+    A monitor, not a behavior, so the robot keeps its own behavior. Joint
+    state isn't a Scenic property, so it is read from robosuite directly.
+    """
+    while True:
+        robosuiteRobot = robot.robosuiteObject
+        positions = robosuiteRobot.sim.data.qpos[robosuiteRobot._ref_joint_pos_indexes]
+        print(np.round(positions, 4).tolist())
+        wait
