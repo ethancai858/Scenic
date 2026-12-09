@@ -255,6 +255,7 @@ class RobosuiteSimulation(Simulation):
             gripper_types=[obj.gripper for obj in robots],
             controller_configs=[_controllerConfig(obj.robosuiteName) for obj in robots],
             has_renderer=self.render,
+            render_camera=None,  # free camera (NOTES.md, "Viewer")
             has_offscreen_renderer=False,
             use_camera_obs=False,
             control_freq=1 / self.timestep,

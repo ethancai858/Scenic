@@ -156,6 +156,18 @@ Rejected alternatives:
   gives up when the closest approach hasn't shrunk by a tenth in 3 s (blocked
   or stuck).
 
+## Viewer
+
+The on-screen viewer uses MuJoCo's free camera (`render_camera=None`), which
+the mouse can rotate, pan and zoom; robosuite's default, `frontview`, locks
+it. `frontview` looks along x at one robot, so in scenes with robots facing
+each other along x the near robot hides the far one. robosuite reads
+`render_camera` only to set up the on-screen viewer, so headless runs are
+unchanged. The free camera opens on robosuite's `DEFAULT_FREE_CAM` (2 m from
+(0, 0, 1), 20° down); a run's view isn't reproducible once dragged.
+robosuite's named cameras stay selectable from the viewer's panel. A camera
+option can come when a scenario needs a fixed view (e.g. recording).
+
 ## Dexterous hands
 
 The PandaDex robots' Inspire hands take a finger pose (`SimpleGripController`),
