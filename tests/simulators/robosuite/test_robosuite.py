@@ -1,6 +1,9 @@
+import glob
 import json
 import math
 import os
+import subprocess
+import sys
 import textwrap
 
 import numpy as np
@@ -60,6 +63,24 @@ def test_basic(loadLocalScenario):
     scenario = loadLocalScenario("basic.scenic", params={"render": False})
     simulation = run(scenario, maxSteps=3)
     assert len(simulation.result.trajectory) == 4
+
+
+def test_compiling_with_cached_meshes_does_not_import_robosuite():
+    paths = sorted(glob.glob(os.path.join(EXAMPLES, "robosuite", "*.scenic")))
+    for path in paths:  # builds and caches every example's robot meshes
+        scenic.scenarioFromFile(path).generate(maxIterations=100)
+    # A fresh process, since this one has imported robosuite already.
+    check = (
+        "import sys, scenic\n"
+        "for path in sys.argv[1:]:\n"
+        "    scenic.scenarioFromFile(path).generate(maxIterations=100)\n"
+        "print(sorted({'robosuite', 'mujoco'} & set(sys.modules)))\n"
+    )
+    result = subprocess.run(
+        [sys.executable, "-c", check, *paths], capture_output=True, text=True, check=False
+    )
+    assert result.returncode == 0, result.stderr
+    assert result.stdout.strip() == "[]"
 
 
 @pickle_test

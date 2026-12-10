@@ -1,3 +1,4 @@
+import importlib.metadata
 import math
 import textwrap
 
@@ -18,8 +19,8 @@ from scenic.simulators.robosuite.meshes.robot_meshes import (
     buildRobotMesh,
     supportedRobots,
 )
-from scenic.simulators.robosuite.meshes.robot_shapes import _robotMesh
-from scenic.simulators.robosuite.simulator import RobosuiteSimulation, _unsupportedReason
+from scenic.simulators.robosuite.meshes.robot_shapes import _robotMesh, _unsupportedReason
+from scenic.simulators.robosuite.simulator import RobosuiteSimulation
 
 ROBOTS = supportedRobots()
 # Every gripper the interface accepts but the Panda's own (PandaGripper), on a
@@ -105,7 +106,12 @@ def test_built_mesh_is_cached_and_reused(monkeypatch, emptyCache):
 def test_robosuite_upgrade_rebuilds_cached_mesh(monkeypatch, emptyCache):
     _robotMesh("Panda", "default")
     _robotMesh.cache_clear()
-    monkeypatch.setattr(robosuite, "__version__", "99.0")
+    installed = importlib.metadata.version
+    monkeypatch.setattr(
+        importlib.metadata,
+        "version",
+        lambda name: "99.0" if name == "robosuite" else installed(name),
+    )
     noBuilds(monkeypatch)
     with pytest.raises(AssertionError, match="built a mesh"):
         _robotMesh("Panda", "default")

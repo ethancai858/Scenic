@@ -20,7 +20,7 @@ from scipy.optimize import linprog
 from scipy.spatial import ConvexHull, HalfspaceIntersection
 import trimesh
 
-from scenic.simulators.robosuite.simulator import _unsupportedReason
+from scenic.simulators.robosuite.meshes.robot_shapes import _unsupportedReason
 
 SHRINK = 0.001  # metres
 # No point of a geom's hull ends up further than this from the shrunk hull.

@@ -7,10 +7,7 @@ import copy
 import itertools
 import math
 
-import mujoco
 import numpy as np
-from robosuite.models.arenas import EmptyArena
-from robosuite.models.tasks import ManipulationTask
 
 from scenic.core.vectors import Orientation, Vector
 
@@ -46,6 +43,10 @@ def collisionBox(mujocoObject) -> tuple[np.ndarray, np.ndarray]:
     Scenic's box for an object is this box; robosuite places the root body,
     so the center is the offset between the two.
     """
+    import mujoco
+    from robosuite.models.arenas import EmptyArena
+    from robosuite.models.tasks import ManipulationTask
+
     mujocoObject = copy.deepcopy(mujocoObject)
     task = ManipulationTask(
         mujoco_arena=EmptyArena(), mujoco_robots=[], mujoco_objects=[mujocoObject]

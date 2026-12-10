@@ -23,13 +23,21 @@ divides 500, robosuite's physics rate; Scenic warns for other timesteps.
 from scenic.simulators.robosuite.behaviors import *
 import scenic.simulators.robosuite.meshes.robot_shapes as _robotShapes
 
-from scenic.simulators.robosuite.simulator import RobosuiteSimulator
-import robosuite.models.objects as _objects
 import scenic.simulators.robosuite.utils as _utils
+
+# robosuite is imported only when simulating: importing it prints warnings, and
+# compiling a scenario doesn't need it.
+def _objects():
+    import robosuite.models.objects
+    return robosuite.models.objects
+
+def _simulator(**kwargs):
+    from scenic.simulators.robosuite.simulator import RobosuiteSimulator
+    return RobosuiteSimulator(**kwargs)
 
 param render = 1
 param real_time = 0
-simulator RobosuiteSimulator(
+simulator _simulator(
     render=bool(globalParameters.render),
     real_time=bool(globalParameters.real_time),
 )
@@ -127,9 +135,9 @@ class Box(FreeObject):
     density: 1000
 
     def robosuiteModel(self, name):
-        return _objects.BoxObject(name=name, rgba=[*self.color, 1][:4],
-                                  friction=self.friction, density=self.density,
-                                  size=[self.width / 2, self.length / 2, self.height / 2])
+        return _objects().BoxObject(name=name, rgba=[*self.color, 1][:4],
+                                    friction=self.friction, density=self.density,
+                                    size=[self.width / 2, self.length / 2, self.height / 2])
 
 class Ball(FreeObject):
     """A ball; its diameter is its width (length and height follow it)."""
@@ -142,9 +150,9 @@ class Ball(FreeObject):
     density: 1000
 
     def robosuiteModel(self, name):
-        return _objects.BallObject(name=name, rgba=[*self.color, 1][:4],
-                                   friction=self.friction, density=self.density,
-                                   size=[self.width / 2])
+        return _objects().BallObject(name=name, rgba=[*self.color, 1][:4],
+                                     friction=self.friction, density=self.density,
+                                     size=[self.width / 2])
 
 class Cylinder(FreeObject):
     """An upright cylinder; its diameter is its width (length follows it)."""
@@ -157,9 +165,9 @@ class Cylinder(FreeObject):
     density: 1000
 
     def robosuiteModel(self, name):
-        return _objects.CylinderObject(name=name, rgba=[*self.color, 1][:4],
-                                       friction=self.friction, density=self.density,
-                                       size=[self.width / 2, self.height / 2])
+        return _objects().CylinderObject(name=name, rgba=[*self.color, 1][:4],
+                                         friction=self.friction, density=self.density,
+                                         size=[self.width / 2, self.height / 2])
 
 # Objects from MJCF files
 
@@ -177,7 +185,7 @@ class XMLObject(FreeObject):
 
     def unscaledModel(self, name):
         """The object at the file's own size."""
-        return _objects.MujocoXMLObject(self.xmlFile, name=name)
+        return _objects().MujocoXMLObject(self.xmlFile, name=name)
 
     def robosuiteModel(self, name):
         model = self.unscaledModel(name)
@@ -198,7 +206,7 @@ class RobosuiteXMLObject(XMLObject):
     robosuiteClass: None
 
     def unscaledModel(self, name):
-        return getattr(_objects, self.robosuiteClass)(name=name)
+        return getattr(_objects(), self.robosuiteClass)(name=name)
 
 class Bottle(RobosuiteXMLObject):
     robosuiteClass: "BottleObject"

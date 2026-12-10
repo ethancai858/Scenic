@@ -11,6 +11,7 @@ from __future__ import annotations
 import bz2
 import functools
 import hashlib
+import importlib.metadata
 import os
 from pathlib import Path
 
@@ -24,31 +25,56 @@ from scenic.core.vectors import Vector
 def _cachePath(robotName: str, gripper: str) -> Path:
     """Where a robot's built mesh is cached. The key changes with robosuite,
     MuJoCo and the builder, so upgrading any of them rebuilds the meshes."""
-    import mujoco
-    import robosuite
-
+    # Package metadata, so a cache hit doesn't import robosuite or MuJoCo.
+    robosuite = importlib.metadata.version("robosuite")
+    mujoco = importlib.metadata.version("mujoco")
     builder = (Path(__file__).parent / "robot_meshes.py").read_bytes()
     digest = hashlib.sha1(builder).hexdigest()[:12]
-    key = f"robosuite-{robosuite.__version__}_mujoco-{mujoco.__version__}_{digest}"
+    key = f"robosuite-{robosuite}_mujoco-{mujoco}_{digest}"
     folder = Path.home() / ".cache" / "scenic" / "robosuite" / key
     return folder / f"{robotName}-{gripper}.obj.bz2"
 
 
+def _unsupportedReason(robotName: str, gripper: str) -> str | None:
+    """Why this robot and gripper aren't supported, or None."""
+    if robotName == "SpotWithArm":
+        return (
+            "robot 'SpotWithArm' isn't supported: it falls over with its legs uncommanded"
+        )
+    if robotName.startswith("GR1"):
+        return (
+            f"robot {robotName!r} isn't supported: "
+            "the GR1 humanoids each need their own controller workarounds"
+        )
+    if gripper.startswith("Fourier"):
+        return (
+            f"gripper {gripper!r} isn't supported: it comes only with the GR1 humanoids"
+        )
+    if gripper.startswith("Inspire"):
+        owner = "PandaDexRH" if gripper == "InspireRightHand" else "PandaDexLH"
+        if robotName != owner:
+            return (
+                f"gripper {gripper!r} fits only robot {owner!r}: "
+                f"on {robotName!r} its fingers start inside the arm"
+            )
+    return None
+
+
 @functools.cache
 def _robotMesh(robotName: str, gripper: str) -> trimesh.Trimesh:
-    from scenic.simulators.robosuite.meshes.robot_meshes import (
-        buildRobotMesh,
-        supportedRobots,
-    )
-    from scenic.simulators.robosuite.simulator import _unsupportedReason
-
     reason = _unsupportedReason(robotName, gripper)
     if reason:
         raise ValueError(reason)
-    if robotName not in supportedRobots():
-        raise ValueError(f"{robotName!r} is not a robot the interface supports")
     path = _cachePath(robotName, gripper)
     if not path.is_file():
+        # Building needs robosuite; a cached mesh doesn't.
+        from scenic.simulators.robosuite.meshes.robot_meshes import (
+            buildRobotMesh,
+            supportedRobots,
+        )
+
+        if robotName not in supportedRobots():
+            raise ValueError(f"{robotName!r} is not a robot the interface supports")
         mesh = buildRobotMesh(robotName, gripper)
         path.parent.mkdir(parents=True, exist_ok=True)
         # Written aside and renamed, so a parallel run never reads half a file.

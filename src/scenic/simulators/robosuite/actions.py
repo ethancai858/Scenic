@@ -12,13 +12,16 @@ only for a one-armed robot.
 
 from __future__ import annotations
 
+from typing import TYPE_CHECKING
+
 import numpy as np
-from robosuite.models.grippers.inspire_hands import InspireLeftHand, InspireRightHand
 
 from scenic.core.object_types import Object
 from scenic.core.simulators import Action
 from scenic.core.vectors import Vector
-from scenic.simulators.robosuite.simulator import RobosuiteSimulation
+
+if TYPE_CHECKING:
+    from scenic.simulators.robosuite.simulator import RobosuiteSimulation
 
 
 class ManipulatorTimeout(Exception):
@@ -49,11 +52,6 @@ def worldToArmBase(agent: Object, vector, arm: str | None = None) -> np.ndarray:
     controller = agent.robosuiteObject.composite_controller
     _, rotation = controller.get_controller_base_pose(_arm(agent, arm))
     return rotation.T.dot(np.array(list(vector), dtype=float))
-
-
-# Hands commanded by finger pose, not an open/close nudge. Their fingers relax
-# open without a command, so the simulator repeats the last one.
-_POSE_HANDS = (InspireLeftHand, InspireRightHand)
 
 
 class RobotAction(Action):
@@ -115,7 +113,14 @@ class _GripperAction(RobotAction):
         arm = _arm(agent, self.arm)
         gripper = robot.gripper[arm]
         part = f"{arm}_gripper"
-        if isinstance(gripper, _POSE_HANDS):
+        from robosuite.models.grippers.inspire_hands import (
+            InspireLeftHand,
+            InspireRightHand,
+        )
+
+        # Hands commanded by finger pose, not an open/close nudge. Their fingers
+        # relax open without a command, so the simulator repeats the last one.
+        if isinstance(gripper, (InspireLeftHand, InspireRightHand)):
             command = np.sign(gripper.grasp_qpos[self.command])
             simulation.holdCommands[robot][part] = command
         else:
