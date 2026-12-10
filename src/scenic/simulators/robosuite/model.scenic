@@ -2,7 +2,7 @@
 
 A scene needs exactly one `Table` and one or more `Robot` objects; every other
 object is a `FreeObject` the robots can manipulate: a primitive (`Box`, `Ball`,
-`Cylinder`), one of robosuite's mesh objects (`Bottle`, `Can`, etc.), or any
+`Cylinder`), one of robosuite's mesh objects (``Bottle``, ``Can``, etc.), or any
 MJCF file (`XMLObject`). Defaults match robosuite's Lift task. Robots support
 the actions and behaviors from :obj:`scenic.simulators.robosuite.actions` and
 :obj:`scenic.simulators.robosuite.behaviors`.

@@ -2,7 +2,7 @@
 
 A robot's mesh is the union of the convex hulls of its MuJoCo collision geoms
 (MuJoCo collides mesh geoms as their hulls), at its start pose, shrunk by
-`SHRINK` so that robosuite's own flush placements (Lift's Panda pedestal
+``SHRINK`` so that robosuite's own flush placements (Lift's Panda pedestal
 against the table) don't count as overlaps. Meshes are in the robot's Scenic
 frame (+y forward), with robosuite's base point (what ``set_base_xpos``
 places) at the origin.
@@ -92,10 +92,10 @@ def _distinct(points: np.ndarray) -> np.ndarray:
 
 
 def _shrunkHull(points: np.ndarray) -> trimesh.Trimesh:
-    """The convex hull of ``points`` with every face moved `SHRINK` inward.
+    """The convex hull of ``points`` with every face moved ``SHRINK`` inward.
 
     Moving faces in pulls a sharp corner in further, so a piece with a corner
-    sharp enough to retract more than `MAX_RETRACTION` shrinks less. A piece
+    sharp enough to retract more than ``MAX_RETRACTION`` shrinks less. A piece
     thinner than ``2 * SHRINK`` shrinks by a quarter of its thickness instead,
     so it doesn't vanish.
     """
